@@ -9,8 +9,8 @@ import Pizarra from './pages/Pizarra';
 
 function App() {
   // Verificamos de verdad si el usuario tiene un Token de sesión activo
-  const token = localStorage.getItem('token');
-  const estaAutenticado = !!token; 
+  const token = sessionStorage.getItem('token');
+  const estaAutenticado = !!token;
 
   return (
     <BrowserRouter>

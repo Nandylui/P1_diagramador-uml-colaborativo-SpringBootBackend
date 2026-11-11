@@ -9,6 +9,7 @@ const db = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const roomRoutes = require('./routes/roomRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const aiChatRoutes = require('./routes/aiChatRoutes');
 const xmiRoutes = require('./routes/xmiRoutes');
 
 // 1. NUEVAS IMPORTACIONES PARA WEBSOCKETS
@@ -26,6 +27,9 @@ const io = new Server(server, {
     }
 });
 
+// Permitir que los controladores utilicen Socket.IO
+app.set('io', io);
+
 // Middleware
 app.use(cors());
 app.use(express.json()); 
@@ -33,6 +37,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/salas', roomRoutes);
 app.use('/api/ia', aiRoutes);
+app.use('/api/ia/chat', aiChatRoutes);
 app.use('/api/xmi', xmiRoutes);
 
 // Ruta de prueba para verificar que el servidor y la base de datos están funcionando

@@ -23,7 +23,7 @@ export default function Salas() {
     setCargando(true);
     setError('');
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem("token")
       if (!token) {
         navigate('/login');
         return;
@@ -74,14 +74,14 @@ export default function Salas() {
   };
 
   const handleCerrarSesion = () => {
-    localStorage.removeItem('token');
+    sessionStorage.removeItem('token')
     navigate('/login');
   };
 
   const handleCrearSala = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem("token")
       const respuesta = await fetch('http://localhost:3000/api/salas/crear', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -100,7 +100,7 @@ export default function Salas() {
   const handleUnirseSala = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem("token")
       const respuesta = await fetch('http://localhost:3000/api/salas/unirse', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -123,7 +123,7 @@ export default function Salas() {
   // ==========================================
   const handleExportarSpring = async (idSala) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem("token")
       const respuesta = await fetch(`http://localhost:3000/api/salas/${idSala}/exportar/spring`, {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${token}` }
@@ -152,7 +152,7 @@ export default function Salas() {
   const handleEliminarSala = async (idSala) => {
     if (!window.confirm('¿Estás seguro de eliminar esta sala? Se borrará para todos los participantes.')) return;
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem("token")
       const respuesta = await fetch(`http://localhost:3000/api/salas/eliminar/${idSala}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }

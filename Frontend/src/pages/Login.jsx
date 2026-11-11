@@ -30,7 +30,7 @@ export default function Login() {
       }
 
       // Si todo sale bien, guardamos el token
-      localStorage.setItem('token', data.token);
+      sessionStorage.setItem('token', data.token);
       
       // SOLUCIÓN: Forzamos la redirección nativa para asegurar que la app 
       // se monte de nuevo y lea el token correctamente sin rebotar al usuario.
