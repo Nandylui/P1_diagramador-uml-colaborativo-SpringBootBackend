@@ -30,13 +30,20 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (token != null) {
             var usuario = repository.findByToken(token);
             if (usuario.isPresent()) {
+                if (!usuario.get().tokenVigente()) {
+                    return rechazar(response, "Tu sesión expiró: vuelve a iniciar sesión");
+                }
                 request.setAttribute(AuthUtils.USUARIO, usuario.get());
                 return true;
             }
         }
+        return rechazar(response, "No autorizado: inicia sesión para obtener un token");
+    }
+
+    private boolean rechazar(HttpServletResponse response, String mensaje) throws java.io.IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"error\":\"No autorizado: inicia sesión para obtener un token\"}");
+        response.getWriter().write("{\"error\":\"" + mensaje + "\"}");
         return false;
     }
 }

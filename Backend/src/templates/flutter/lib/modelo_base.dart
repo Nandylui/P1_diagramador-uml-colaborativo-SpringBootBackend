@@ -28,9 +28,28 @@ class Entidad {
   const Entidad({required this.nombre, required this.ruta, required this.campos});
 }
 
-// Texto corto para mostrar un registro en listas y combos
+// Campos que mejor identifican un registro, en orden de preferencia
+const _camposTitulo = ['nombre', 'name', 'nombres', 'titulo', 'title', 'razonsocial', 'apellido', 'codigo', 'email'];
+
+bool _textoUtil(dynamic valor) => valor is String && valor.trim().isNotEmpty;
+
+// Texto corto para mostrar un registro en listas y combos.
+// Usa primero el nombre (o título, código...) y solo si no hay, el primer texto.
 String resumenRegistro(Map<String, dynamic> registro) {
   final id = registro['id'];
+  for (final preferido in _camposTitulo) {
+    for (final entrada in registro.entries) {
+      if (entrada.key.toLowerCase().replaceAll('_', '') == preferido && _textoUtil(entrada.value)) {
+        return '#$id - ${entrada.value}';
+      }
+    }
+  }
+  for (final entrada in registro.entries) {
+    final clave = entrada.key.toLowerCase();
+    if ((clave.contains('nombre') || clave.contains('titulo')) && _textoUtil(entrada.value)) {
+      return '#$id - ${entrada.value}';
+    }
+  }
   for (final entrada in registro.entries) {
     if (entrada.key == 'id') continue;
     final valor = entrada.value;

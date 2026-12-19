@@ -13,5 +13,7 @@ spring.jpa.properties.hibernate.globally_quoted_identifiers=true
 
 # Seguridad: con true las rutas /api/** piden el token que devuelve /api/auth/login
 app.auth.enabled=${AUTH_ENABLED:true}
+# Horas que dura una sesión antes de pedir iniciar sesión otra vez
+app.auth.token-horas=${TOKEN_HORAS:24}
 
 server.port=${PORT:8081}

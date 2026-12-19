@@ -29,6 +29,11 @@ public class AppUser {
     @Column(name = "token", unique = true)
     private String token;
 
+    // Fecha y hora en que vence el token (app.auth.token-horas)
+    @JsonIgnore
+    @Column(name = "token_expira")
+    private LocalDateTime tokenExpira;
+
     @Column(name = "fecha_registro")
     private LocalDateTime fechaRegistro = LocalDateTime.now();
 
@@ -48,6 +53,14 @@ public class AppUser {
 
     public String getToken() { return token; }
     public void setToken(String token) { this.token = token; }
+
+    public LocalDateTime getTokenExpira() { return tokenExpira; }
+    public void setTokenExpira(LocalDateTime tokenExpira) { this.tokenExpira = tokenExpira; }
+
+    // true si el token existe y todavía no venció
+    public boolean tokenVigente() {
+        return token != null && (tokenExpira == null || tokenExpira.isAfter(LocalDateTime.now()));
+    }
 
     public LocalDateTime getFechaRegistro() { return fechaRegistro; }
     public void setFechaRegistro(LocalDateTime fechaRegistro) { this.fechaRegistro = fechaRegistro; }

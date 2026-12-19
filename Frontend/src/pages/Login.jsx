@@ -1,4 +1,5 @@
 // src/pages/Login.jsx
+import { API_URL } from "../config";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HelpCircle, Settings } from 'lucide-react';
@@ -16,7 +17,7 @@ export default function Login() {
 
     try {
       // Realiza la solicitud al backend para autenticar al usuario
-      const respuesta = await fetch('http://localhost:3000/api/auth/login', {
+      const respuesta = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }), 

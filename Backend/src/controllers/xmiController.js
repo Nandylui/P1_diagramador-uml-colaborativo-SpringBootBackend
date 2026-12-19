@@ -13,8 +13,17 @@
 
 const multer = require('multer');
 const xml2js = require('xml2js');
+const { errorArchivo } = require('../middlewares/seguridad');
 
-const upload = multer({ storage: multer.memoryStorage() });
+// Solo archivos .xmi / .xml de hasta 5 MB
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    fileFilter: (req, file, cb) => {
+        if (/\.(xmi|xml)$/i.test(file.originalname || '')) return cb(null, true);
+        cb(errorArchivo('Formato no compatible. Sube un archivo .xmi o .xml.'));
+    },
+});
 
 // ============================================================================
 // UTILIDADES

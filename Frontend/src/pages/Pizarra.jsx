@@ -1,5 +1,6 @@
 //src/pages/Pizarra.jsx
 
+import { API_URL } from "../config";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { io } from "socket.io-client";
 import {
@@ -19,7 +20,11 @@ import {
   Download,
   Code,
   Smartphone,
+  Undo2,
+  Redo2,
 } from "lucide-react";
+import { avisar } from "../utils/avisos";
+import { useHistorial } from "../utils/historial";
 import { useNavigate, useParams } from "react-router-dom";
 import ReactFlow, {
   Background,
@@ -27,16 +32,8 @@ import ReactFlow, {
   MiniMap,
   applyNodeChanges,
   applyEdgeChanges,
-  Handle,
-  Position,
-  BaseEdge,
-  EdgeLabelRenderer,
-  getStraightPath,
   addEdge,
   updateEdge,
-  useReactFlow,
-  useNodes,
-  useEdges,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import ReactMarkdown from "react-markdown";
@@ -53,7 +50,7 @@ import {
   ESTEREOTIPOS,
 } from "../utils/intermedias";
 import { diagramaDesdeImagen } from "../utils/imagen";
-import { asignarConexiones, puntoMedioRelacion } from "../utils/conexiones";
+import { asignarConexiones } from "../utils/conexiones";
 import {
   resolverNodo,
   posicionLibre,
@@ -70,492 +67,11 @@ import {
   tomarFoto,
 } from "../utils/colaboracion";
 import remarkGfm from "remark-gfm";
-
-// ==========================================
-// COMPONENTE: CLASE UML
-// ==========================================
-const UmlClassNode = ({ data, selected }) => {
-  const estereotipo = estereotipoDeClase(data.label);
-  const nombre = nombreDeClase(data.label);
-  return (
-    <div
-      className={`bg-white border-2 shadow-md font-sans text-sm min-w-[200px] rounded-sm relative group ${selected ? "border-blue-500 shadow-blue-200 shadow-lg" : "border-gray-800"}`}
-    >
-      <div
-        className={`border-b-2 font-bold text-center py-2 px-3 text-black ${selected ? "bg-blue-100 border-blue-500" : "bg-blue-50 border-gray-800"}`}
-      >
-        {estereotipo === "interface" && (
-          <div className="text-[11px] font-normal italic">«interface»</div>
-        )}
-        {estereotipo === "enum" && (
-          <div className="text-[11px] font-normal italic">«enumeration»</div>
-        )}
-        <div className={estereotipo === "abstract" || estereotipo === "interface" ? "italic" : ""}>
-          {nombre}
-        </div>
-        {estereotipo === "abstract" && (
-          <div className="text-[10px] font-normal">{"{abstract}"}</div>
-        )}
-      </div>
-      <div
-        className={`border-b-2 p-3 min-h-[40px] text-gray-700 font-mono text-xs ${selected ? "border-blue-500" : "border-gray-800"}`}
-      >
-        {data.atributos && data.atributos.length > 0 ? (
-          data.atributos.map((attr, i) => <div key={i}>{attr}</div>)
-        ) : (
-          <div className="text-transparent">_</div>
-        )}
-      </div>
-      <div className="p-3 min-h-[40px] text-gray-700 font-mono text-xs">
-        {data.metodos && data.metodos.length > 0 ? (
-          data.metodos.map((met, i) => <div key={i}>{met}</div>)
-        ) : (
-          <div className="text-transparent">_</div>
-        )}
-      </div>
-
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="t-t-1"
-        style={{ left: "25%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="t-s-1"
-        style={{ left: "25%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="t-t-2"
-        style={{ left: "50%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="t-s-2"
-        style={{ left: "50%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="t-t-3"
-        style={{ left: "75%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="t-s-3"
-        style={{ left: "75%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="b-t-1"
-        style={{ left: "25%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="b-s-1"
-        style={{ left: "25%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="b-t-2"
-        style={{ left: "50%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="b-s-2"
-        style={{ left: "50%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="b-t-3"
-        style={{ left: "75%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="b-s-3"
-        style={{ left: "75%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="l-t-1"
-        style={{ top: "25%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="l-s-1"
-        style={{ top: "25%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="l-t-2"
-        style={{ top: "50%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="l-s-2"
-        style={{ top: "50%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="l-t-3"
-        style={{ top: "75%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="l-s-3"
-        style={{ top: "75%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-
-      <Handle
-        type="target"
-        position={Position.Right}
-        id="r-t-1"
-        style={{ top: "25%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="r-s-1"
-        style={{ top: "25%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Right}
-        id="r-t-2"
-        style={{ top: "50%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="r-s-2"
-        style={{ top: "50%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-      <Handle
-        type="target"
-        position={Position.Right}
-        id="r-t-3"
-        style={{ top: "75%" }}
-        className="w-2.5 h-2.5 !bg-gray-800 opacity-0 group-hover:opacity-100 transition-opacity"
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="r-s-3"
-        style={{ top: "75%" }}
-        className="w-2.5 h-2.5 !bg-transparent !border-none"
-      />
-    </div>
-  );
-};
-
-// ==========================================
-// COMPONENTES: RELACIONES UML
-// ==========================================
-const AssociativeLinkEdge = ({ sourceX, sourceY, data }) => {
-  const nodes = useNodes();
-  const edges = useEdges();
-  const origSource = nodes.find((n) => n.id === data?.originalSource);
-  const origTarget = nodes.find((n) => n.id === data?.originalTarget);
-
-  let targetX = sourceX;
-  let targetY = sourceY + 100;
-
-  if (origSource && origTarget) {
-    const sX = origSource.position.x;
-    const sY = origSource.position.y;
-    const tX = origTarget.position.x;
-    const tY = origTarget.position.y;
-    const wS = origSource.width || 200;
-    const hS = origSource.height || 120;
-    const wT = origTarget.width || 200;
-    const hT = origTarget.height || 120;
-
-    targetX = (sX + wS / 2 + tX + wT / 2) / 2;
-    targetY = (sY + hS / 2 + tY + hT / 2) / 2;
-
-    // Centro real de la línea de la relación (según sus puntos de conexión)
-    const relacion =
-      edges.find((e) => e.id === data?.asociacionId) ||
-      edges.find(
-        (e) =>
-          e.type !== "associativeLink" &&
-          e.source === data?.originalSource &&
-          e.target === data?.originalTarget,
-      );
-    const medio = relacion ? puntoMedioRelacion(relacion, nodes) : null;
-    if (medio) {
-      targetX = medio.x;
-      targetY = medio.y;
-    }
-  }
-
-  const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
-  return (
-    <BaseEdge
-      path={edgePath}
-      style={{ stroke: "#6b7280", strokeWidth: 2, strokeDasharray: "6,4" }}
-    />
-  );
-};
-
-const CustomUMLEdge = ({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  data,
-  selected,
-}) => {
-  const { setEdges, setNodes, getNodes, getEdges } = useReactFlow();
-  const type = data?.label || "Asociación";
-
-  const angle = Math.atan2(targetY - sourceY, targetX - sourceX);
-  const isDashed = type === "Dependencia" || type === "Realización";
-  const showMultiplicity = ["Asociación", "Agregación", "Composición"].includes(
-    type,
-  );
-
-  let lineStartX = sourceX;
-  let lineStartY = sourceY;
-  let lineEndX = targetX;
-  let lineEndY = targetY;
-
-  if (type === "Agregación" || type === "Composición") {
-    lineStartX = sourceX + Math.cos(angle) * 20;
-    lineStartY = sourceY + Math.sin(angle) * 20;
-  } else if (
-    type === "Generalización" ||
-    type === "Realización" ||
-    type === "Dependencia"
-  ) {
-    lineEndX = targetX - Math.cos(angle) * 16;
-    lineEndY = targetY - Math.sin(angle) * 16;
-  }
-
-  const [edgePath, labelX, labelY] = getStraightPath({
-    sourceX: lineStartX,
-    sourceY: lineStartY,
-    targetX: lineEndX,
-    targetY: lineEndY,
-  });
-
-  const renderSymbols = () => {
-    const strokeColor = selected ? "#3b82f6" : "#1f2937";
-    if (type === "Generalización" || type === "Realización") {
-      const t1X = targetX - Math.cos(angle - Math.PI / 6) * 16;
-      const t1Y = targetY - Math.sin(angle - Math.PI / 6) * 16;
-      const t2X = targetX - Math.cos(angle + Math.PI / 6) * 16;
-      const t2Y = targetY - Math.sin(angle + Math.PI / 6) * 16;
-      return (
-        <polygon
-          points={`${targetX},${targetY} ${t1X},${t1Y} ${t2X},${t2Y}`}
-          fill="white"
-          stroke={strokeColor}
-          strokeWidth="1.5"
-        />
-      );
-    }
-    if (type === "Agregación" || type === "Composición") {
-      const endX = sourceX + Math.cos(angle) * 20;
-      const endY = sourceY + Math.sin(angle) * 20;
-      const midX = sourceX + Math.cos(angle) * 10;
-      const midY = sourceY + Math.sin(angle) * 10;
-      const w1X = midX + Math.cos(angle + Math.PI / 2) * 8;
-      const w1Y = midY + Math.sin(angle + Math.PI / 2) * 8;
-      const w2X = midX - Math.cos(angle + Math.PI / 2) * 8;
-      const w2Y = midY - Math.sin(angle + Math.PI / 2) * 8;
-      return (
-        <polygon
-          points={`${sourceX},${sourceY} ${w1X},${w1Y} ${endX},${endY} ${w2X},${w2Y}`}
-          fill={type === "Composición" ? strokeColor : "white"}
-          stroke={strokeColor}
-          strokeWidth="1.5"
-        />
-      );
-    }
-    if (type === "Dependencia") {
-      const a1X = targetX - Math.cos(angle - Math.PI / 7) * 12;
-      const a1Y = targetY - Math.sin(angle - Math.PI / 7) * 12;
-      const a2X = targetX - Math.cos(angle + Math.PI / 7) * 12;
-      const a2Y = targetY - Math.sin(angle + Math.PI / 7) * 12;
-      return (
-        <g>
-          <line
-            x1={a1X}
-            y1={a1Y}
-            x2={targetX}
-            y2={targetY}
-            stroke={strokeColor}
-            strokeWidth="1.5"
-          />
-          <line
-            x1={a2X}
-            y1={a2Y}
-            x2={targetX}
-            y2={targetY}
-            stroke={strokeColor}
-            strokeWidth="1.5"
-          />
-        </g>
-      );
-    }
-    return null;
-  };
-
-  // Si la relación queda muchos a muchos se crea su clase intermedia (una sola vez)
-  const actualizarMultiplicidad = (tipo, valor) => {
-    const nuevosEdges = getEdges().map((e) =>
-      e.id === id
-        ? { ...e, data: { ...e.data, [`${tipo}Multiplicity`]: valor } }
-        : e,
-    );
-    const edgeActual = nuevosEdges.find((e) => e.id === id);
-    const creada =
-      edgeActual &&
-      esMuchosAMuchos(edgeActual) &&
-      !buscarEnlace(nuevosEdges, edgeActual)
-        ? crearIntermedia(edgeActual, getNodes())
-        : null;
-
-    if (creada) {
-      setNodes((nds) => [...nds, creada.nodo]);
-      setEdges([...nuevosEdges, creada.enlace]);
-    } else {
-      setEdges(nuevosEdges);
-    }
-  };
-
-  const perpAngle = angle - Math.PI / 2;
-  const offsetX = Math.cos(perpAngle) * 15;
-  const offsetY = Math.sin(perpAngle) * 15;
-
-  return (
-    <>
-      <BaseEdge
-        path={edgePath}
-        style={{
-          stroke: selected ? "#3b82f6" : "#1f2937",
-          strokeWidth: selected ? 2.5 : 1.5,
-          strokeDasharray: isDashed ? "6,4" : "none",
-        }}
-      />
-      {renderSymbols()}
-      <EdgeLabelRenderer>
-        {data?.label && type !== "Clase Asociativa" && (
-          <div
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              pointerEvents: "all",
-            }}
-            className={`nodrag nopan bg-white px-2 py-0.5 text-[10px] uppercase font-bold border rounded shadow-sm ${selected ? "border-blue-500 text-blue-600" : "border-blue-200 text-blue-700"}`}
-          >
-            {data.label}
-          </div>
-        )}
-        {showMultiplicity && (
-          <div
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${sourceX + Math.cos(angle) * 30 + offsetX}px,${sourceY + Math.sin(angle) * 30 + offsetY}px)`,
-              pointerEvents: "all",
-            }}
-          >
-            <input
-              value={data?.fromMultiplicity || ""}
-              onChange={(e) => actualizarMultiplicidad("from", e.target.value)}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="w-12 text-center text-xs font-bold text-gray-800 bg-white/80 hover:bg-white border border-transparent hover:border-gray-400 focus:border-blue-500 focus:outline-none rounded shadow-sm"
-              placeholder="1"
-            />
-          </div>
-        )}
-        {showMultiplicity && (
-          <div
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${targetX - Math.cos(angle) * 30 + offsetX}px,${targetY - Math.sin(angle) * 30 + offsetY}px)`,
-              pointerEvents: "all",
-            }}
-          >
-            <input
-              value={data?.toMultiplicity || ""}
-              onChange={(e) => actualizarMultiplicidad("to", e.target.value)}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="w-12 text-center text-xs font-bold text-gray-800 bg-white/80 hover:bg-white border border-transparent hover:border-gray-400 focus:border-blue-500 focus:outline-none rounded shadow-sm"
-              placeholder="0..*"
-            />
-          </div>
-        )}
-        {/* Roles de la asociación (se editan en el panel de propiedades) */}
-        {showMultiplicity && data?.fromRole && (
-          <div
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${sourceX + Math.cos(angle) * 80 + offsetX}px,${sourceY + Math.sin(angle) * 80 + offsetY}px)`,
-            }}
-            className="text-[10px] italic text-gray-700 bg-white/80 px-1 rounded"
-          >
-            {data.fromRole}
-          </div>
-        )}
-        {showMultiplicity && data?.toRole && (
-          <div
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${targetX - Math.cos(angle) * 80 + offsetX}px,${targetY - Math.sin(angle) * 80 + offsetY}px)`,
-            }}
-            className="text-[10px] italic text-gray-700 bg-white/80 px-1 rounded"
-          >
-            {data.toRole}
-          </div>
-        )}
-      </EdgeLabelRenderer>
-    </>
-  );
-};
+import {
+  UmlClassNode,
+  AssociativeLinkEdge,
+  CustomUMLEdge,
+} from "../components/diagrama/ElementosUML";
 
 const nodeTypes = { umlClass: UmlClassNode };
 const edgeTypes = {
@@ -570,8 +86,12 @@ export default function Pizarra() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [mostrarPanelIzquierdo, setMostrarPanelIzquierdo] = useState(true);
-  const [mostrarPanelDerecho, setMostrarPanelDerecho] = useState(true);
+  // En pantallas chicas (celular) los paneles empiezan cerrados para dejar ver el lienzo
+  const pantallaAncha = () => window.innerWidth >= 768;
+  const [mostrarPanelIzquierdo, setMostrarPanelIzquierdo] = useState(pantallaAncha);
+  const [mostrarPanelDerecho, setMostrarPanelDerecho] = useState(pantallaAncha);
+  // En pantallas táctiles arrastrar el lienzo lo mueve (no hace selección por recuadro)
+  const [esTactil] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
 
   const [menuArchivoAbierto, setMenuArchivoAbierto] = useState(false);
   const menuRef = useRef(null);
@@ -600,7 +120,15 @@ export default function Pizarra() {
   const [nodes, setNodes] = useState([]);
   const [edges, setEdges] = useState([]);
 
-  const [cargandoInicial, setCargandoInicial] = useState(true);
+  // En modo individual no hay nada que cargar del servidor
+  const [cargandoInicial, setCargandoInicial] = useState(id !== "individual");
+  const { deshacer, rehacer, puedeDeshacer, puedeRehacer } = useHistorial(
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    !cargandoInicial,
+  );
 
   const reactFlowWrapper = useRef(null);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
@@ -624,13 +152,10 @@ export default function Pizarra() {
   }, [nodes, edges]);
 
   useEffect(() => {
-    if (id === "individual") {
-      setCargandoInicial(false);
-      return;
-    }
+    if (id === "individual") return;
 
     const token = sessionStorage.getItem("token");
-    const socket = io("http://localhost:3000", { auth: { token } });
+    const socket = io(API_URL, { auth: { token } });
     socketRef.current = socket;
 
     // Al conectar (o reconectar) se pide el estado actual de la sala
@@ -638,7 +163,7 @@ export default function Pizarra() {
       setConectado(true);
       socket.emit("unirse-pizarra", id, (respuesta) => {
         if (!respuesta?.ok) {
-          alert(respuesta?.error || "No se pudo entrar a la sala");
+          avisar(respuesta?.error || "No se pudo entrar a la sala", "error");
           setCargandoInicial(false);
           return;
         }
@@ -658,6 +183,13 @@ export default function Pizarra() {
       console.error("Error de conexión en tiempo real:", error.message);
       setConectado(false);
       setCargandoInicial(false);
+      if (error.message === "No autorizado") {
+        // Token vencido o inválido: se vuelve a iniciar sesión
+        socket.disconnect();
+        sessionStorage.removeItem("token");
+        avisar("Tu sesión expiró. Vuelve a iniciar sesión.", "error");
+        setTimeout(() => window.location.assign("/login"), 1500);
+      }
     });
 
     // Cambios parciales de otros colaboradores
@@ -696,7 +228,7 @@ export default function Pizarra() {
         const token = sessionStorage.getItem("token")
 
         const respuesta = await fetch(
-          `http://localhost:3000/api/ia/chat/${id}/mensajes`,
+          `${API_URL}/api/ia/chat/${id}/mensajes`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -707,7 +239,7 @@ export default function Pizarra() {
         const data = await respuesta.json();
 
         if (!respuesta.ok) {
-          throw new Error(data.message || "No se pudo cargar el historial");
+          throw new Error(data.error || data.message || "No se pudo cargar el historial");
         }
 
         setMensajesConsulta(data.mensajes || []);
@@ -853,16 +385,8 @@ export default function Pizarra() {
     event.dataTransfer.dropEffect = "move";
   }, []);
 
-  const onDrop = useCallback(
-    (event) => {
-      event.preventDefault();
-      const type = event.dataTransfer.getData("application/reactflow");
-      if (!type) return;
-
-      const position = reactFlowInstance.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
+  // Crea una clase (o interfaz, abstracta, enumeración) en la posición indicada
+  const agregarNodo = useCallback((type, position) => {
       const plantillas = {
         umlClass: {
           label: "NuevaClase",
@@ -893,9 +417,34 @@ export default function Pizarra() {
         data: { ...(plantillas[type] || plantillas.umlClass) },
       };
       setNodes((nds) => nds.concat(newNode));
+  }, []);
+
+  const onDrop = useCallback(
+    (event) => {
+      event.preventDefault();
+      const type = event.dataTransfer.getData("application/reactflow");
+      if (!type || !reactFlowInstance) return;
+      const position = reactFlowInstance.screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+      agregarNodo(type, position);
     },
-    [reactFlowInstance],
+    [reactFlowInstance, agregarNodo],
   );
+
+  // Tocar un elemento de la paleta lo agrega al centro del lienzo (en el celular no se puede arrastrar)
+  const agregarDesdePaleta = (type) => {
+    if (!reactFlowInstance) return;
+    const caja = reactFlowWrapper.current?.getBoundingClientRect();
+    const centro = caja
+      ? { x: caja.left + caja.width / 2, y: caja.top + caja.height / 2 }
+      : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const p = reactFlowInstance.screenToFlowPosition(centro);
+    const desfase = (nodes.length % 5) * 24; // para que no queden exactamente encima
+    agregarNodo(type, { x: p.x - 100 + desfase, y: p.y - 60 + desfase });
+    if (!pantallaAncha()) setMostrarPanelIzquierdo(false);
+  };
 
   const onNodeClick = (_, node) => {
     setNodoSeleccionado(node);
@@ -1019,11 +568,12 @@ export default function Pizarra() {
           setNodoSeleccionado(null);
           setAristaSeleccionada(null);
         } else {
-          alert(
+          avisar(
             "El archivo JSON no tiene un formato válido para este diagrama.",
+            "error",
           );
         }
-      } catch (error) {
+      } catch {
         console.log("Apertura cancelada");
       }
     } else {
@@ -1045,13 +595,15 @@ export default function Pizarra() {
           setNodoSeleccionado(null);
           setAristaSeleccionada(null);
         } else {
-          alert(
+          avisar(
             "El archivo JSON no tiene un formato válido para este diagrama.",
+            "error",
           );
         }
-      } catch (error) {
-        alert(
+      } catch {
+        avisar(
           "Error al leer el archivo. Asegúrate de que sea un archivo JSON válido.",
+          "error",
         );
       }
     };
@@ -1094,7 +646,7 @@ export default function Pizarra() {
         const writable = await handle.createWritable();
         await writable.write(diagramaJSON);
         await writable.close();
-      } catch (error) {
+      } catch {
         console.log("Guardado cancelado");
       }
     } else {
@@ -1125,7 +677,7 @@ export default function Pizarra() {
       try {
         const token = sessionStorage.getItem("token")
         const respuesta = await fetch(
-          "http://localhost:3000/api/xmi/importar",
+          `${API_URL}/api/xmi/importar`,
           {
             method: "POST",
             headers: { Authorization: `Bearer ${token}` },
@@ -1140,10 +692,10 @@ export default function Pizarra() {
           setNodes(data.diagrama.nodes);
           setEdges(asignarConexiones(data.diagrama.edges || [], data.diagrama.nodes));
         } else {
-          alert("El archivo no contiene un diagrama compatible.");
+          avisar("El archivo no contiene un diagrama compatible.", "error");
         }
       } catch (err) {
-        alert(err.message);
+        avisar(err.message, "error");
       }
     };
     input.click();
@@ -1152,7 +704,7 @@ export default function Pizarra() {
   const handleExportarXMI = async () => {
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch("http://localhost:3000/api/xmi/exportar", {
+      const respuesta = await fetch(`${API_URL}/api/xmi/exportar`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1173,7 +725,7 @@ export default function Pizarra() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err) {
-      alert(err.message);
+      avisar(err.message, "error");
     }
   };
 
@@ -1182,7 +734,7 @@ export default function Pizarra() {
     try {
       const token = sessionStorage.getItem("token")
       const respuesta = await fetch(
-        `http://localhost:3000/api/salas/exportar/${tipo}-local`,
+        `${API_URL}/api/salas/exportar/${tipo}-local`,
         {
           method: "POST",
           headers: {
@@ -1214,7 +766,7 @@ export default function Pizarra() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err) {
-      alert(err.message);
+      avisar(err.message, "error");
     }
   };
 
@@ -1222,7 +774,7 @@ export default function Pizarra() {
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Tu navegador no soporta el reconocimiento de voz.");
+      avisar("Tu navegador no soporta el dictado por voz. Usa Chrome o Edge.", "error");
       return;
     }
     if (escuchando) {
@@ -1256,7 +808,7 @@ const manejarGeneracionIA = async () => {
   try {
     const token = sessionStorage.getItem("token");
 
-    const respuesta = await fetch("http://localhost:3000/api/ia/generar", {
+    const respuesta = await fetch(`${API_URL}/api/ia/generar`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -1277,7 +829,7 @@ const manejarGeneracionIA = async () => {
     const operaciones = data.operaciones || [];
 
     if (operaciones.length === 0) {
-      alert("La IA no encontró una modificación válida para realizar.");
+      avisar("La IA no encontró una modificación válida para realizar.");
       return;
     }
 
@@ -1612,7 +1164,7 @@ const manejarGeneracionIA = async () => {
     setNodes(completado.nodes);
     setEdges(asignarConexiones(completado.edges, completado.nodes));
 
-    if (avisos.length > 0) alert(avisos.join("\n"));
+    if (avisos.length > 0) avisar(avisos.join("\n"));
 
     console.log("Operaciones ejecutadas:", operaciones);
 
@@ -1621,8 +1173,9 @@ const manejarGeneracionIA = async () => {
   } catch (error) {
     console.error("Error al ejecutar instrucciones de IA:", error);
 
-    alert(
-      error.message || "Hubo un problema al procesar la instrucción de IA."
+    avisar(
+      error.message || "Hubo un problema al procesar la instrucción de IA.",
+      "error",
     );
 
   } finally {
@@ -1643,7 +1196,7 @@ const manejarGeneracionIA = async () => {
       const token = sessionStorage.getItem("token")
 
       const respuesta = await fetch(
-        `http://localhost:3000/api/ia/chat/${id}/mensajes`,
+        `${API_URL}/api/ia/chat/${id}/mensajes`,
         {
           method: "POST",
           headers: {
@@ -1659,7 +1212,7 @@ const manejarGeneracionIA = async () => {
       const data = await respuesta.json();
 
       if (!respuesta.ok) {
-        throw new Error(data.message || "No se pudo procesar la consulta");
+        throw new Error(data.error || data.message || "No se pudo procesar la consulta");
       }
 
       // Incorporar pregunta y respuesta sin duplicarlas
@@ -1700,7 +1253,7 @@ const manejarGeneracionIA = async () => {
       const token = sessionStorage.getItem("token")
       // La URL ahora coincide con aiRoutes.js
       const respuesta = await fetch(
-        "http://localhost:3000/api/ia/generar-imagen",
+        `${API_URL}/api/ia/generar-imagen`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
@@ -1717,7 +1270,7 @@ const manejarGeneracionIA = async () => {
 
       if (data.diagrama && Array.isArray(data.diagrama.clases)) {
         if (data.diagrama.clases.length === 0) {
-          alert("La IA no encontró clases en la imagen.");
+          avisar("La IA no encontró clases en la imagen.");
           return;
         }
 
@@ -1753,8 +1306,9 @@ const manejarGeneracionIA = async () => {
       }
     } catch (error) {
       console.error(error);
-      alert(
+      avisar(
         `No se pudo procesar la imagen: ${error.message || "Intenta con una foto más clara."}`,
+        "error",
       );
     } finally {
       setCargandoIA(false);
@@ -1762,10 +1316,45 @@ const manejarGeneracionIA = async () => {
     }
   };
 
+  // Atajos de teclado: Ctrl+S, Ctrl+Shift+S, Ctrl+Z y Ctrl+Y (o Ctrl+Shift+Z)
+  const atajosRef = useRef(null);
+  useEffect(() => {
+    atajosRef.current = {
+      guardar: handleGuardarDiagrama,
+      guardarComo: handleGuardarComoDiagrama,
+      deshacer,
+      rehacer,
+    };
+  });
+  useEffect(() => {
+    const alPresionar = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !atajosRef.current) return;
+      const a = atajosRef.current;
+      const tecla = e.key.toLowerCase();
+      if (tecla === "s") {
+        e.preventDefault();
+        if (e.shiftKey) a.guardarComo();
+        else a.guardar();
+        return;
+      }
+      // Dentro de un campo de texto se deja el deshacer propio del navegador
+      if (e.target.closest?.("input, textarea, [contenteditable='true']")) return;
+      if (tecla === "z" && !e.shiftKey) {
+        e.preventDefault();
+        if (!a.deshacer()) avisar("No hay nada que deshacer");
+      } else if (tecla === "y" || (tecla === "z" && e.shiftKey)) {
+        e.preventDefault();
+        if (!a.rehacer()) avisar("No hay nada que rehacer");
+      }
+    };
+    window.addEventListener("keydown", alPresionar);
+    return () => window.removeEventListener("keydown", alPresionar);
+  }, []);
+
   return (
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden text-sm font-sans">
-      <header className="bg-[#1e293b] text-white flex items-center px-4 py-2 justify-between shrink-0 shadow-md relative z-20">
-        <div className="flex items-center gap-2 md:gap-4">
+      <header className="bg-[#1e293b] text-white flex flex-wrap items-center px-2 md:px-4 py-2 gap-y-2 justify-between shrink-0 shadow-md relative z-40">
+        <div className="flex flex-wrap items-center gap-2 md:gap-4">
           <button
             onClick={() => navigate("/salas")}
             className="hover:text-emerald-400 transition-colors flex items-center gap-1 text-sm font-medium"
@@ -1809,7 +1398,7 @@ const manejarGeneracionIA = async () => {
           )}
           <span className="text-gray-500 font-light">|</span>
 
-          <nav className="flex items-center gap-0.5 text-sm" ref={menuRef}>
+          <nav className="flex flex-wrap items-center gap-0.5 text-sm" ref={menuRef}>
             <div className="relative">
               <button
                 onClick={() => setMenuArchivoAbierto(!menuArchivoAbierto)}
@@ -1862,7 +1451,27 @@ const manejarGeneracionIA = async () => {
               accept=".json"
             />
 
-            <div className="flex items-center gap-2 ml-4">
+            <div className="flex flex-wrap items-center gap-2 md:ml-4">
+              <div className="flex bg-slate-800 rounded-md p-0.5 border border-slate-700">
+                <button
+                  onClick={deshacer}
+                  disabled={!puedeDeshacer}
+                  className="p-1.5 rounded transition-colors text-gray-300 hover:text-white disabled:opacity-30 disabled:hover:text-gray-300"
+                  title="Deshacer (Ctrl+Z)"
+                  aria-label="Deshacer"
+                >
+                  <Undo2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={rehacer}
+                  disabled={!puedeRehacer}
+                  className="p-1.5 rounded transition-colors text-gray-300 hover:text-white disabled:opacity-30 disabled:hover:text-gray-300"
+                  title="Rehacer (Ctrl+Y)"
+                  aria-label="Rehacer"
+                >
+                  <Redo2 className="w-4 h-4" />
+                </button>
+              </div>
               <div className="flex bg-slate-800 rounded-md p-0.5 border border-slate-700 mr-2">
                 <button
                   onClick={() =>
@@ -1922,9 +1531,9 @@ const manejarGeneracionIA = async () => {
         </div>
       </header>
 
-      <main className="flex-1 flex overflow-hidden">
+      <main className="flex-1 flex overflow-hidden relative">
         {mostrarPanelIzquierdo && (
-          <aside className="w-64 bg-white border-r border-gray-300 flex flex-col shrink-0 overflow-y-auto z-10 shadow-sm animate-in slide-in-from-left duration-200">
+          <aside className="w-64 max-w-[85vw] bg-white border-r border-gray-300 flex flex-col shrink-0 overflow-y-auto absolute inset-y-0 left-0 z-30 md:relative md:z-10 shadow-sm animate-in slide-in-from-left duration-200">
             <div className="bg-emerald-800 text-white font-semibold p-2.5 text-xs flex items-center justify-between cursor-pointer">
               <span>UML 2.5 o superior</span>
               <ChevronDown className="w-4 h-4" />
@@ -1932,6 +1541,7 @@ const manejarGeneracionIA = async () => {
             <div className="p-4 grid grid-cols-2 gap-4 bg-white border-b border-gray-200">
               <div
                 onDragStart={(e) => onDragStart(e, "umlClass")}
+                onClick={() => agregarDesdePaleta("umlClass")}
                 draggable
                 className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
               >
@@ -1943,6 +1553,7 @@ const manejarGeneracionIA = async () => {
               </div>
               <div
                 onDragStart={(e) => onDragStart(e, "umlInterface")}
+                onClick={() => agregarDesdePaleta("umlInterface")}
                 draggable
                 className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
               >
@@ -1955,6 +1566,7 @@ const manejarGeneracionIA = async () => {
               </div>
               <div
                 onDragStart={(e) => onDragStart(e, "umlAbstract")}
+                onClick={() => agregarDesdePaleta("umlAbstract")}
                 draggable
                 title="Clase abstracta"
                 className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
@@ -1968,6 +1580,7 @@ const manejarGeneracionIA = async () => {
               </div>
               <div
                 onDragStart={(e) => onDragStart(e, "umlEnum")}
+                onClick={() => agregarDesdePaleta("umlEnum")}
                 draggable
                 title="Enumeración"
                 className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
@@ -2167,7 +1780,7 @@ const manejarGeneracionIA = async () => {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             panOnScroll={true}
-            selectionOnDrag={true}
+            selectionOnDrag={!esTactil}
             fitView
           >
             <Background color="#d1d5db" gap={20} size={1} />
@@ -2175,7 +1788,7 @@ const manejarGeneracionIA = async () => {
             <MiniMap
               nodeColor="#1e293b"
               maskColor="rgba(200, 200, 200, 0.4)"
-              className="border-2 border-gray-300 shadow-lg rounded-md overflow-hidden"
+              className="border-2 border-gray-300 shadow-lg rounded-md overflow-hidden hidden md:block"
               style={{ width: 150, height: 100 }}
             />
           </ReactFlow>
@@ -2184,14 +1797,14 @@ const manejarGeneracionIA = async () => {
             <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-gray-400 font-medium text-center pointer-events-none">
               <p className="text-2xl mb-2 text-gray-300">Lienzo vacío</p>
               <p className="text-sm">
-                Arrastra una clase desde la izquierda o genera con IA
+                Arrastra o toca una clase de la paleta, o genera con IA
               </p>
             </div>
           )}
         </section>
 
         {mostrarPanelDerecho && (
-          <aside className="w-[320px] bg-white border-l border-gray-300 flex flex-col shrink-0 z-10 shadow-sm relative animate-in slide-in-from-right duration-200">
+          <aside className="w-[320px] max-w-[90vw] bg-white border-l border-gray-300 flex flex-col shrink-0 shadow-sm absolute inset-y-0 right-0 z-30 md:relative md:z-10 animate-in slide-in-from-right duration-200">
             <div className="flex-1 overflow-y-auto p-4 flex flex-col">
               <h3 className="font-bold text-gray-800 text-sm mb-4 border-b border-gray-200 pb-2">
                 Propiedades

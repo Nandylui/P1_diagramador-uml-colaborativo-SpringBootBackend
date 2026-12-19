@@ -47,6 +47,16 @@ const aplicarOperaciones = (diagrama, operaciones) => {
     return { nodes, edges };
 };
 
+// Solo se aceptan operaciones bien formadas: { tipo: 'nodo'|'arista', id, valor: objeto|null }
+const MAX_OPERACIONES = 2000;
+const operacionValida = (op) =>
+    op &&
+    (op.tipo === 'nodo' || op.tipo === 'arista') &&
+    (typeof op.id === 'string' || typeof op.id === 'number') &&
+    String(op.id).length > 0 &&
+    (op.valor === null ||
+        (typeof op.valor === 'object' && !Array.isArray(op.valor) && String(op.valor.id) === String(op.id)));
+
 const tieneAcceso = async (userId, salaId) => {
     const r = await db.query(
         `SELECT 1 FROM rooms WHERE id = $1 AND (ownerid = $2 OR id IN (SELECT room_id FROM user_room WHERE user_id = $2))`,
@@ -149,6 +159,10 @@ const configurarColaboracion = (io) => {
         socket.on('cambios-diagrama', ({ salaId: salaIdCrudo, operaciones } = {}) => {
             const salaId = String(salaIdCrudo);
             if (!salasDelSocket.has(salaId) || !Array.isArray(operaciones) || operaciones.length === 0) return;
+            if (operaciones.length > MAX_OPERACIONES || !operaciones.every(operacionValida)) {
+                console.warn(`Cambios rechazados en la sala ${salaId}: operaciones mal formadas`);
+                return;
+            }
             const sala = obtenerSala(salaId);
             sala.diagrama = aplicarOperaciones(sala.diagrama, operaciones);
             socket.to(salaId).emit('cambios-diagrama', { operaciones, autor: usuario });
@@ -184,4 +198,4 @@ const actualizarDiagramaEnMemoria = (salaId, diagrama) => {
 
 const obtenerDiagramaEnMemoria = (salaId) => salas.get(String(salaId))?.diagrama || null;
 
-module.exports = { configurarColaboracion, aplicarOperaciones, actualizarDiagramaEnMemoria, obtenerDiagramaEnMemoria };
+module.exports = { configurarColaboracion, aplicarOperaciones, operacionValida, actualizarDiagramaEnMemoria, obtenerDiagramaEnMemoria };

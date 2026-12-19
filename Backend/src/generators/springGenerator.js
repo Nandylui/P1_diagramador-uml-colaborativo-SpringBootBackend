@@ -51,6 +51,7 @@ Backend Spring Boot generado automáticamente desde el diagrama UML.
 - \`POST /api/auth/login\` con \`{ "email": "...", "password": "..." }\` → devuelve \`token\`
 - El resto de rutas \`/api/**\` piden el header \`Authorization: Bearer <token>\`.
   Para probar sin token pon \`app.auth.enabled=false\` en \`application.properties\`.
+- El token vence a las 24 horas (\`app.auth.token-horas\`); después hay que iniciar sesión otra vez.
 
 ## Endpoints CRUD
 

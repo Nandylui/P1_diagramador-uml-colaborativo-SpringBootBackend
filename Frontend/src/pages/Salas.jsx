@@ -1,8 +1,25 @@
 //src/pages/Salas.jsx
 // Página de Salas Colaborativas
+import { API_URL } from "../config";
+import { avisar } from "../utils/avisos";
 import { useState, useEffect, useCallback } from 'react';
 import { HelpCircle, Settings, Users, Plus, Download, Trash2, PenTool, X, LogOut, User, Smartphone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+// Nombre del usuario leído del token JWT guardado en la sesión
+const nombreDesdeToken = () => {
+  try {
+    const token = sessionStorage.getItem('token');
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
+      return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+    const payload = JSON.parse(jsonPayload);
+    return payload.username || payload.email || 'Usuario';
+  } catch {
+    return 'Usuario';
+  }
+};
 
 export default function Salas() {
   const navigate = useNavigate();
@@ -10,7 +27,7 @@ export default function Salas() {
   const [salas, setSalas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [nombreUsuario, setNombreUsuario] = useState(''); // Estado para el nombre del usuario
+  const [nombreUsuario] = useState(nombreDesdeToken);
 
   const [modalNuevaSala, setModalNuevaSala] = useState(false);
   const [modalUnirse, setModalUnirse] = useState(false);
@@ -20,8 +37,6 @@ export default function Salas() {
   const [codigoSala, setCodigoSala] = useState('');
 
   const cargarSalas = useCallback(async () => {
-    setCargando(true);
-    setError('');
     try {
       const token = sessionStorage.getItem("token")
       if (!token) {
@@ -29,20 +44,7 @@ export default function Salas() {
         return;
       }
 
-      // Decodificamos de forma segura el nombre del usuario desde el Token JWT
-      try {
-        const base64Url = token.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
-          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-        }).join(''));
-        const payload = JSON.parse(jsonPayload);
-        setNombreUsuario(payload.username || payload.email || 'Usuario');
-      } catch (e) {
-        setNombreUsuario('Usuario');
-      }
-
-      const respuesta = await fetch('http://localhost:3000/api/salas/mis-salas', {
+      const respuesta = await fetch(`${API_URL}/api/salas/mis-salas`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`, 
@@ -52,20 +54,24 @@ export default function Salas() {
 
       if (!respuesta.ok) {
         const errorData = await respuesta.json().catch(() => ({}));
-        throw new Error(errorData.message || 'No se pudieron cargar las salas.');
+        throw new Error(errorData.error || errorData.message || 'No se pudieron cargar las salas.');
       }
 
       const data = await respuesta.json();
+      setError('');
       setSalas(data); 
       
     } catch (err) {
-      setError(err.message);
+      // TypeError = no hubo respuesta (servidor apagado o sin red)
+      setError(err instanceof TypeError ? 'No se pudo conectar con el servidor. Revisa que el backend esté encendido.' : err.message);
     } finally {
       setCargando(false);
     }
   }, [navigate]);
 
   useEffect(() => {
+    // cargarSalas solo cambia el estado después de esperar la respuesta del servidor
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     cargarSalas();
   }, [cargarSalas]);
 
@@ -82,7 +88,7 @@ export default function Salas() {
     e.preventDefault();
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch('http://localhost:3000/api/salas/crear', {
+      const respuesta = await fetch(`${API_URL}/api/salas/crear`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: nombreSala, descripcion: descSala })
@@ -94,14 +100,14 @@ export default function Salas() {
       setDescSala('');
       setModalNuevaSala(false);
       cargarSalas();
-    } catch (err) { alert(err.message); }
+    } catch (err) { avisar(err.message, "error"); }
   };
 
   const handleUnirseSala = async (e) => {
     e.preventDefault();
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch('http://localhost:3000/api/salas/unirse', {
+      const respuesta = await fetch(`${API_URL}/api/salas/unirse`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ invitacion: codigoSala })
@@ -109,13 +115,13 @@ export default function Salas() {
 
       if (!respuesta.ok) {
         const errorData = await respuesta.json().catch(() => ({}));
-        throw new Error(errorData.message || 'Código inválido o error al unirse');
+        throw new Error(errorData.error || errorData.message || 'Código inválido o error al unirse');
       }
 
       setCodigoSala('');
       setModalUnirse(false);
       cargarSalas();
-    } catch (err) { alert(err.message); }
+    } catch (err) { avisar(err.message, "error"); }
   };
 
   // ==========================================
@@ -125,7 +131,7 @@ export default function Salas() {
   const handleExportarSpring = async (idSala, tipo = 'spring') => {
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch(`http://localhost:3000/api/salas/${idSala}/exportar/${tipo}`, {
+      const respuesta = await fetch(`${API_URL}/api/salas/${idSala}/exportar/${tipo}`, {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -146,7 +152,7 @@ export default function Salas() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err) {
-      alert(err.message);
+      avisar(err.message, "error");
     }
   };
 
@@ -157,19 +163,19 @@ export default function Salas() {
     if (!window.confirm('¿Estás seguro de eliminar esta sala? Se borrará para todos los participantes.')) return;
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch(`http://localhost:3000/api/salas/eliminar/${idSala}`, {
+      const respuesta = await fetch(`${API_URL}/api/salas/eliminar/${idSala}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!respuesta.ok) throw new Error('Error al eliminar la sala');
       cargarSalas();
-    } catch (err) { alert(err.message); }
+    } catch (err) { avisar(err.message, "error"); }
   };
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col relative">
-      <header className="bg-emerald-700 text-white p-4 flex justify-between items-center shadow-md">
-        <h1 className="text-xl font-bold tracking-wide">Diagramador de Clases UML</h1>
+      <header className="bg-emerald-700 text-white p-4 flex flex-wrap gap-2 justify-between items-center shadow-md">
+        <h1 className="text-lg md:text-xl font-bold tracking-wide">Diagramador de Clases UML</h1>
         
         {/* MOSTRAR NOMBRE DE USUARIO Y CONTROLES */}
         <div className="flex gap-4 items-center">
@@ -185,8 +191,8 @@ export default function Salas() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto p-8">
-        <section className="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 mb-10 flex items-center justify-between">
+      <main className="flex-1 max-w-6xl w-full mx-auto p-4 md:p-8">
+        <section className="bg-white p-5 md:p-8 rounded-2xl shadow-sm border border-gray-200 mb-10 flex flex-col md:flex-row gap-4 md:items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold text-gray-800 mb-2">Pizarra Individual</h2>
             <p className="text-gray-600">Comienza a diagramar rápidamente sin crear un grupo o sala.</p>
@@ -197,12 +203,12 @@ export default function Salas() {
         </section>
 
         <section>
-          <div className="flex justify-between items-end mb-6">
+          <div className="flex flex-col md:flex-row gap-4 md:justify-between md:items-end mb-6">
             <div>
               <h2 className="text-2xl font-bold text-gray-800 mb-2">Mis Salas Colaborativas</h2>
               <p className="text-gray-600">Crea o únete a un grupo para trabajar en tiempo real.</p>
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button onClick={() => setModalNuevaSala(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold shadow transition-colors">
                 <Users className="w-5 h-5" /> Nueva Sala
               </button>
@@ -213,10 +219,10 @@ export default function Salas() {
           </div>
 
           {error && <div className="text-red-500 mb-4 p-4 bg-red-50 rounded border border-red-200 font-medium flex justify-between items-center">
-            {error} <button onClick={cargarSalas} className="underline text-sm hover:text-red-700">Reintentar</button>
+            {error} <button onClick={() => { setCargando(true); setError(''); cargarSalas(); }} className="underline text-sm hover:text-red-700">Reintentar</button>
           </div>}
           
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden min-h-[200px]">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto min-h-[200px]">
             {cargando ? (
               <div className="flex items-center justify-center h-48 text-gray-500 font-medium">Cargando tus salas...</div>
             ) : salas.length === 0 ? (
@@ -225,7 +231,7 @@ export default function Salas() {
                 <p className="text-sm">Haz clic en "Nueva Sala" para empezar.</p>
               </div>
             ) : (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[640px] text-left border-collapse">
                 <thead>
                   <tr className="bg-cyan-100 text-gray-700 border-b-2 border-cyan-200">
                     <th className="p-4 font-bold">Nombre</th>
@@ -240,7 +246,7 @@ export default function Salas() {
                       <td className="p-4 font-semibold text-gray-800">{sala.name}</td>
                       <td className="p-4 text-gray-600">{sala.descripcion}</td>
                       <td className="p-4 text-gray-600 font-mono font-bold tracking-wider">{sala.invitacion}</td>
-                      <td className="p-4 flex justify-center gap-2">
+                      <td className="p-4 flex flex-wrap justify-center gap-2">
                         <button onClick={() => irAPizarra(sala.id)} className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded font-medium text-sm transition-colors">
                           Diagrama
                         </button>
@@ -269,7 +275,7 @@ export default function Salas() {
       {/* MODAL NUEVA SALA */}
       {modalNuevaSala && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 animate-in fade-in">
-          <div className="bg-white rounded-xl shadow-2xl w-[400px] overflow-hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-[400px] max-w-[92vw] overflow-hidden">
             <div className="bg-emerald-700 p-4 text-white flex justify-between items-center">
               <h3 className="font-bold text-lg">Crear Nueva Sala</h3>
               <button onClick={() => setModalNuevaSala(false)} className="hover:text-emerald-200"><X className="w-5 h-5"/></button>
@@ -295,7 +301,7 @@ export default function Salas() {
       {/* MODAL UNIRSE */}
       {modalUnirse && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 animate-in fade-in">
-          <div className="bg-white rounded-xl shadow-2xl w-[400px] overflow-hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-[400px] max-w-[92vw] overflow-hidden">
             <div className="bg-gray-800 p-4 text-white flex justify-between items-center">
               <h3 className="font-bold text-lg">Unirse a una Sala</h3>
               <button onClick={() => setModalUnirse(false)} className="hover:text-gray-300"><X className="w-5 h-5"/></button>

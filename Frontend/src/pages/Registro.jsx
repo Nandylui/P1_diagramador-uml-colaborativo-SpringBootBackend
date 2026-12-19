@@ -1,5 +1,7 @@
 // src/pages/Registro.jsx
 // Este componente representa la página de registro de usuarios.
+import { API_URL } from "../config";
+import { avisar } from "../utils/avisos";
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { HelpCircle, Settings } from 'lucide-react';
@@ -19,7 +21,7 @@ export default function Registro() {
     setCargando(true);
 
     try {
-      const respuesta = await fetch('http://localhost:3000/api/auth/registro', {
+      const respuesta = await fetch(`${API_URL}/api/auth/registro`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, email, password }), 
@@ -32,7 +34,7 @@ export default function Registro() {
       }
 
       // Al registrarse con éxito, los mandamos al Login para que ingresen
-      alert('¡Cuenta creada con éxito! Por favor inicia sesión.');
+      avisar('¡Cuenta creada con éxito! Ahora inicia sesión.', 'exito');
       navigate('/login');
 
     } catch (err) {
@@ -74,6 +76,8 @@ export default function Registro() {
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
                 placeholder="Tu Nombre"
+                minLength={3}
+                maxLength={50}
                 required
               />
             </div>
@@ -101,7 +105,8 @@ export default function Registro() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
-                placeholder="••••••••"
+                placeholder="Mínimo 6 caracteres"
+                minLength={6}
                 required
               />
             </div>

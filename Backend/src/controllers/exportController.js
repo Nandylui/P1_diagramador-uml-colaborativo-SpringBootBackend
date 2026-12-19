@@ -57,7 +57,7 @@ const generarYEnviar = async (tipo, nodes, edges, projectName, res) => {
         console.error(`Error al generar ${tipo}:`, error);
         fs.remove(tmpRoot).catch(() => {});
         if (!res.headersSent) {
-            res.status(500).json({ error: `Error al generar el proyecto ${tipo}`, detalle: error.message });
+            res.status(500).json({ error: `Error al generar el proyecto ${tipo}` });
         }
     }
 };

@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Registro from './pages/Registro'; // <-- ¡IMPORTANTE! Importamos la nueva página
 import Salas from './pages/Salas';
 import Pizarra from './pages/Pizarra';
+import Avisos from './components/Avisos';
 
 function App() {
   // Verificamos de verdad si el usuario tiene un Token de sesión activo
@@ -35,6 +36,7 @@ function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to="/salas" replace />} />
         </Routes>
+        <Avisos />
       </div>
     </BrowserRouter>
   );

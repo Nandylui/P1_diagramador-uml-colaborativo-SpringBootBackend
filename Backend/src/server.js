@@ -1,39 +1,49 @@
 // src/server.js
-// Servidor principal de la aplicación
+// Servidor principal: API REST (Express) + colaboración en tiempo real (Socket.IO)
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
-const db = require('./config/db');
+const http = require('http');
+const { Server } = require('socket.io');
 
-// Importamos las rutas
+const db = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const roomRoutes = require('./routes/roomRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const aiChatRoutes = require('./routes/aiChatRoutes');
 const xmiRoutes = require('./routes/xmiRoutes');
 const { configurarColaboracion } = require('./realtime/colaboracion');
+const { origenesPermitidos, cabecerasSeguridad, manejadorErrores } = require('./middlewares/seguridad');
 
-// 1. NUEVAS IMPORTACIONES PARA WEBSOCKETS
-const http = require('http');
-const { Server } = require('socket.io');
+if (!process.env.JWT_SECRET) {
+    console.error('Falta JWT_SECRET en el .env: sin esa clave no se pueden firmar las sesiones.');
+    process.exit(1);
+}
 
 const app = express();
-
-// 2. CONFIGURACIÓN DEL SERVIDOR HTTP Y SOCKET.IO
 const server = http.createServer(app);
-const io = new Server(server, {
-    cors: {
-        origin: "*", // Más adelante aquí pondremos la URL de tu React
-        methods: ["GET", "POST", "PUT", "DELETE"]
-    }
-});
 
-// Permitir que los controladores utilicen Socket.IO
+// Orígenes permitidos (CORS_ORIGIN en el .env; sin definir = cualquiera, solo para desarrollo)
+const origenes = origenesPermitidos();
+if (origenes === '*') {
+    console.warn('CORS_ORIGIN no está definido: se aceptan peticiones de cualquier origen (modo desarrollo).');
+}
+
+const io = new Server(server, {
+    cors: { origin: origenes, methods: ['GET', 'POST', 'PUT', 'DELETE'] },
+    maxHttpBufferSize: 5 * 1024 * 1024, // 5 MB por mensaje del socket
+});
 app.set('io', io);
 
+// Detrás de un proxy (Railway, Render...) la IP real viene en X-Forwarded-For
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
 // Middleware
-app.use(cors());
-app.use(express.json({ limit: '10mb' })); // diagramas grandes 
+app.use(cabecerasSeguridad);
+app.use(cors({ origin: origenes }));
+app.use(express.json({ limit: '10mb' })); // diagramas grandes
+
 // Rutas de la API
 app.use('/api/auth', authRoutes);
 app.use('/api/salas', roomRoutes);
@@ -41,26 +51,28 @@ app.use('/api/ia', aiRoutes);
 app.use('/api/ia/chat', aiChatRoutes);
 app.use('/api/xmi', xmiRoutes);
 
-// Ruta de prueba para verificar que el servidor y la base de datos están funcionando
+// Verifica que el servidor y la base de datos están funcionando
 app.get('/api/test', async (req, res) => {
     try {
         const result = await db.query('SELECT NOW() AS hora_actual');
         res.json({
             mensaje: '¡Servidor Backend funcionando correctamente!',
             bd: 'Conectado a PostgreSQL',
-            hora: result.rows[0].hora_actual
+            hora: result.rows[0].hora_actual,
         });
-    } catch (error) {
+    } catch {
         res.status(500).json({ error: 'Error conectando a la base de datos' });
     }
 });
 
-// 3. LÓGICA DE COLABORACIÓN EN TIEMPO REAL (SOCKET.IO)
-// Ver src/realtime/colaboracion.js: cambios parciales, usuarios conectados y guardado automático
+// Ruta inexistente y errores no controlados: siempre JSON
+app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+app.use(manejadorErrores);
+
+// Colaboración en tiempo real: ver src/realtime/colaboracion.js
 configurarColaboracion(io);
 
-// 4. ATENCIÓN: AHORA LEVANTAMOS 'server' EN LUGAR DE 'app'
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(` Servidor HTTP y WebSockets corriendo en http://localhost:${PORT}`);
+    console.log(`Servidor HTTP y WebSockets corriendo en el puerto ${PORT}`);
 });

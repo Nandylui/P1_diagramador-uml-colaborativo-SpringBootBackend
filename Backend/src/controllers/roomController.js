@@ -1,16 +1,18 @@
 // src/controllers/roomController.js
 // Controlador para manejar las solicitudes relacionadas con las salas de trabajo
 
+const crypto = require("crypto");
 const db = require("../config/db");
 const {
   actualizarDiagramaEnMemoria,
   obtenerDiagramaEnMemoria,
 } = require("../realtime/colaboracion");
 
-// Función auxiliar para generar un código de 6 caracteres
-const generarCodigoInvitacion = () => {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-};
+// Código de invitación de 6 caracteres, generado con azar criptográfico
+// (sin letras que se confunden: 0/O, 1/I)
+const ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const generarCodigoInvitacion = () =>
+  Array.from(crypto.randomBytes(6), (b) => ALFABETO_CODIGO[b % ALFABETO_CODIGO.length]).join("");
 
 // Función de seguridad: Extrae el ID del usuario independientemente de cómo se llame en el Token
 const getUserId = (req) => {
@@ -55,13 +57,13 @@ const crearSala = async (req, res) => {
     console.error(" Error en crearSala:", error);
     res
       .status(500)
-      .json({ message: "Error al crear la sala: " + error.message });
+      .json({ message: "Error al crear la sala" });
   }
 };
 
 // 2. UNIRSE A UNA SALA MEDIANTE CÓDIGO
 const unirseSala = async (req, res) => {
-  const { invitacion } = req.body;
+  const invitacion = String(req.body?.invitacion || "").trim().toUpperCase();
   const userId = getUserId(req);
 
   try {
@@ -112,7 +114,7 @@ const unirseSala = async (req, res) => {
     console.error(" Error en unirseSala:", error);
     res
       .status(500)
-      .json({ message: "Error al unirse a la sala: " + error.message });
+      .json({ message: "Error al unirse a la sala" });
   }
 };
 
@@ -150,7 +152,7 @@ const obtenerMisSalas = async (req, res) => {
     console.error(" Error grave en obtenerMisSalas:", error);
     res
       .status(500)
-      .json({ message: "Error al obtener las salas: " + error.message });
+      .json({ message: "Error al obtener las salas" });
   }
 };
 
@@ -206,7 +208,7 @@ const eliminarSala = async (req, res) => {
     console.error(" Error en eliminarSala:", error);
     res
       .status(500)
-      .json({ message: "Error al eliminar la sala: " + error.message });
+      .json({ message: "Error al eliminar la sala" });
   }
 };
 
