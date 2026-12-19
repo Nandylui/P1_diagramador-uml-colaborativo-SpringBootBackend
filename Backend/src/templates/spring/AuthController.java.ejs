@@ -1,0 +1,121 @@
+package com.example.<%= projectName %>.controller;
+
+import com.example.<%= projectName %>.domain.AppUser;
+import com.example.<%= projectName %>.config.AuthUtils;
+import com.example.<%= projectName %>.repository.AppUserRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+// Registro e inicio de sesión de usuarios para la app móvil.
+@RestController
+@RequestMapping("/api/auth")
+@CrossOrigin(origins = "*")
+public class AuthController {
+
+    private final AppUserRepository repository;
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+
+    public AuthController(AppUserRepository repository) {
+        this.repository = repository;
+    }
+
+    // POST /api/auth/registro  { "nombre": "...", "email": "...", "password": "..." }
+    @PostMapping("/registro")
+    public ResponseEntity<?> registro(@RequestBody Map<String, String> body) {
+        String nombre = limpiar(body.get("nombre"));
+        String email = limpiar(body.get("email"));
+        String password = body.get("password");
+
+        if (nombre.isEmpty() || email.isEmpty() || password == null || password.isEmpty()) {
+            return error(HttpStatus.BAD_REQUEST, "Nombre, email y contraseña son obligatorios");
+        }
+        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            return error(HttpStatus.BAD_REQUEST, "El email no es válido");
+        }
+        if (password.length() < 6) {
+            return error(HttpStatus.BAD_REQUEST, "La contraseña debe tener al menos 6 caracteres");
+        }
+        if (repository.existsByEmailIgnoreCase(email)) {
+            return error(HttpStatus.CONFLICT, "Ya existe un usuario con ese email");
+        }
+
+        AppUser usuario = new AppUser();
+        usuario.setNombre(nombre);
+        usuario.setEmail(email.toLowerCase());
+        usuario.setPassword(encoder.encode(password));
+        usuario.setToken(UUID.randomUUID().toString());
+        repository.save(usuario);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(respuestaSesion(usuario, "Usuario registrado correctamente"));
+    }
+
+    // POST /api/auth/login  { "email": "...", "password": "..." }
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
+        String email = limpiar(body.get("email"));
+        String password = body.get("password");
+
+        if (email.isEmpty() || password == null || password.isEmpty()) {
+            return error(HttpStatus.BAD_REQUEST, "Email y contraseña son obligatorios");
+        }
+
+        return repository.findByEmailIgnoreCase(email)
+                .filter(u -> encoder.matches(password, u.getPassword()))
+                .<ResponseEntity<?>>map(u -> {
+                    u.setToken(UUID.randomUUID().toString());
+                    repository.save(u);
+                    return ResponseEntity.ok(respuestaSesion(u, "Inicio de sesión correcto"));
+                })
+                .orElseGet(() -> error(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas"));
+    }
+
+    // GET /api/auth/perfil  (requiere el token)
+    @GetMapping("/perfil")
+    public ResponseEntity<?> perfil(HttpServletRequest request) {
+        Object usuario = request.getAttribute(AuthUtils.USUARIO);
+        if (usuario == null) {
+            String token = AuthUtils.leerToken(request);
+            if (token == null) return error(HttpStatus.UNAUTHORIZED, "Falta el token");
+            return repository.findByToken(token)
+                    .<ResponseEntity<?>>map(ResponseEntity::ok)
+                    .orElseGet(() -> error(HttpStatus.UNAUTHORIZED, "Token inválido"));
+        }
+        return ResponseEntity.ok(usuario);
+    }
+
+    // POST /api/auth/logout  (invalida el token actual)
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(HttpServletRequest request) {
+        String token = AuthUtils.leerToken(request);
+        if (token != null) {
+            repository.findByToken(token).ifPresent(u -> {
+                u.setToken(null);
+                repository.save(u);
+            });
+        }
+        return ResponseEntity.ok(Map.of("mensaje", "Sesión cerrada"));
+    }
+
+    private Map<String, Object> respuestaSesion(AppUser usuario, String mensaje) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("mensaje", mensaje);
+        respuesta.put("token", usuario.getToken());
+        respuesta.put("usuario", usuario);
+        return respuesta;
+    }
+
+    private static String limpiar(String valor) {
+        return valor == null ? "" : valor.trim();
+    }
+
+    private static ResponseEntity<?> error(HttpStatus status, String mensaje) {
+        return ResponseEntity.status(status).body(Map.of("error", mensaje));
+    }
+}

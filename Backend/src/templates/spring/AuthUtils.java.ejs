@@ -1,0 +1,19 @@
+package com.example.<%= projectName %>.config;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+// Utilidades compartidas entre AuthController y AuthInterceptor.
+public final class AuthUtils {
+
+    public static final String USUARIO = "usuarioAutenticado";
+
+    private AuthUtils() {}
+
+    public static String leerToken(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        if (header == null || header.isBlank()) return null;
+        String token = header.startsWith("Bearer ") ? header.substring(7) : header;
+        token = token.trim();
+        return token.isEmpty() ? null : token;
+    }
+}

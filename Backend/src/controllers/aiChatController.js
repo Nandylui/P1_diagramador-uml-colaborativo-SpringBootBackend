@@ -1,6 +1,6 @@
 
 const db = require('../config/db');
-const { generarRespuesta } = require('../services/openRouterService');
+const { generarRespuestaChat, mensajeAmigable } = require('../services/geminiService');
 
 // Verifica que el usuario pertenezca a la sala.
 // También contempla al propietario de la sala.
@@ -230,16 +230,16 @@ ${contextoUML}
 ];
 
 
-        // 8. Solicitar respuesta a OpenRouter
+        // 8. Solicitar respuesta a Gemini
         let respuestaIA;
 
         try {
-            respuestaIA = await generarRespuesta(mensajesIA);
+            respuestaIA = await generarRespuestaChat(mensajesIA);
         } catch (error) {
-            console.error('Error al consultar OpenRouter:', error.message);
+            console.error('Error al consultar Gemini:', error.message);
 
             return res.status(502).json({
-                message: 'La pregunta se guardó, pero no fue posible obtener respuesta de la IA.',
+                message: `La pregunta se guardó, pero no fue posible obtener respuesta de la IA. ${mensajeAmigable(error)}`,
                 pregunta: pregunta.rows[0]
             });
         }

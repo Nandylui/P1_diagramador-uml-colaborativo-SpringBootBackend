@@ -1,2 +1,4 @@
 node_modules/
 .env
+_respaldo_antes_correcciones/
+*.zip

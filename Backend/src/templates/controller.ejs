@@ -1,8 +1,8 @@
-// src/templates/controller.ejs
 package com.example.<%= projectName %>.controller;
 
 import com.example.<%= projectName %>.domain.<%= EntityName %>;
 import com.example.<%= projectName %>.service.<%= EntityName %>Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,13 +19,13 @@ public class <%= EntityName %>Controller {
         this.service = service;
     }
 
-    // 1. READ ALL
+    // 1. LISTAR TODOS
     @GetMapping
     public List<<%= EntityName %>> getAll() {
         return service.findAll();
     }
 
-    // 2. READ BY ID
+    // 2. BUSCAR POR ID
     @GetMapping("/{id}")
     public ResponseEntity<<%= EntityName %>> getById(@PathVariable Long id) {
         return service.findById(id)
@@ -33,23 +33,27 @@ public class <%= EntityName %>Controller {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // 3. CREATE
+    // 3. CREAR
     @PostMapping
     public ResponseEntity<<%= EntityName %>> create(@RequestBody <%= EntityName %> entity) {
-        return ResponseEntity.ok(service.save(entity));
+        entity.setId(null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.save(entity));
     }
 
-    // 4. UPDATE 
+    // 4. ACTUALIZAR
     @PutMapping("/{id}")
     public ResponseEntity<<%= EntityName %>> update(@PathVariable Long id, @RequestBody <%= EntityName %> entityDetails) {
-        return service.findById(id).map(existingEntity -> {
+        return service.findById(id).map(existente -> {
             // Aseguramos que el ID del objeto coincida con la ruta para no crear uno nuevo
-            entityDetails.setId(existingEntity.getId());
+            entityDetails.setId(id);
+<% colecciones.forEach(function(campo) { var cap = campo.charAt(0).toUpperCase() + campo.slice(1); -%>
+            entityDetails.set<%= cap %>(existente.get<%= cap %>()); // se conservan los registros relacionados
+<% }); -%>
             return ResponseEntity.ok(service.save(entityDetails));
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // 5. DELETE
+    // 5. ELIMINAR
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         if (service.findById(id).isPresent()) {

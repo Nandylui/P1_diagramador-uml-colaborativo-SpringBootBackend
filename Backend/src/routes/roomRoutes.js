@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const verificarToken = require('../middlewares/authMiddleware');
-const { exportarASpringBoot, exportarASpringBootLocal } = require('../controllers/exportController');
+const { exportarASpringBoot, exportarASpringBootLocal, exportarAFlutter, exportarAFlutterLocal } = require('../controllers/exportController');
 const { crearSala, unirseSala, obtenerMisSalas, actualizarSala, eliminarSala, guardarDiagrama, obtenerDiagrama } = require('../controllers/roomController');
 
 // Todas estas rutas están protegidas por el middleware "verificarToken"
@@ -16,6 +16,8 @@ router.put('/:id/diagrama', verificarToken, guardarDiagrama);
 router.get('/:id/diagrama', verificarToken, obtenerDiagrama);
 router.get('/:id/exportar/spring', verificarToken, exportarASpringBoot);
 router.post('/exportar/spring-local', verificarToken, exportarASpringBootLocal);
+router.get('/:id/exportar/flutter', verificarToken, exportarAFlutter);
+router.post('/exportar/flutter-local', verificarToken, exportarAFlutterLocal);
 
 // Exportamos el router para que pueda ser usado en app.js
 module.exports = router;

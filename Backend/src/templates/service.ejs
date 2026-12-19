@@ -1,34 +1,46 @@
-// src/templates/service.ejs
-// Plantilla para generar un servicio en Spring Boot
 package com.example.<%= projectName %>.service;
 
 import com.example.<%= projectName %>.domain.<%= EntityName %>;
 import com.example.<%= projectName %>.repository.<%= EntityName %>Repository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 import java.util.Optional;
 
 @Service
 public class <%= EntityName %>Service {
-    
+
     private final <%= EntityName %>Repository repository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public <%= EntityName %>Service(<%= EntityName %>Repository repository) {
         this.repository = repository;
     }
 
+    @Transactional(readOnly = true)
     public List<<%= EntityName %>> findAll() {
         return repository.findAll();
     }
 
+    @Transactional(readOnly = true)
     public Optional<<%= EntityName %>> findById(Long id) {
         return repository.findById(id);
     }
 
+    @Transactional
     public <%= EntityName %> save(<%= EntityName %> entity) {
-        return repository.save(entity);
+        <%= EntityName %> guardado = repository.saveAndFlush(entity);
+        // Recarga desde la BD para devolver también los datos de las relaciones
+        entityManager.refresh(guardado);
+        return guardado;
     }
 
+    @Transactional
     public void deleteById(Long id) {
         repository.deleteById(id);
     }

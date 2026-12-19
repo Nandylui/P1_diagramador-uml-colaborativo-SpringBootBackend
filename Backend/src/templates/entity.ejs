@@ -1,62 +1,77 @@
 package com.example.<%= projectName %>.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-<% if (hasLocalDate) { %>import java.time.LocalDate;<% } %>
-<% if (hasLocalDateTime) { %>import java.time.LocalDateTime;<% } %>
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 
+// Entidad generada a partir de la clase "<%= clase.nombre %>" del diagrama UML.
 @Entity
-@Table(name = "<%= tableName %>")
-public class <%= EntityName %> {
+@Table(name = "<%= clase.tableName %>")
+<% if (tieneHijos && !padre) { -%>
+@Inheritance(strategy = InheritanceType.JOINED)
+<% } -%>
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+public <%= esAbstracta ? 'abstract ' : '' %>class <%= clase.javaName %><%= padre ? ' extends ' + padre : '' %> {
+<% if (!padre) { -%>
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+<% } -%>
+<% clase.campos.forEach(function(c) { -%>
 
-<% columns.forEach(function(col) { %>
-<% if (col.fieldName.toLowerCase() !== 'id') { %>
-<% if (col.name.toLowerCase().startsWith('id_')) { 
-     let refName = col.name.toLowerCase().replace('id_', '');
-     let RefClass = refName.charAt(0).toUpperCase() + refName.slice(1);
-%>
-    @ManyToOne
-    @JoinColumn(name = "<%= col.name.toLowerCase() %>")
-    private <%= RefClass %> <%= refName %>;
-<% } else { %>
-    @Column(name = "<%= col.name.toLowerCase() %>")
-    private <%= col.javaType %> <%= col.fieldName %>;
-<% } %>
-<% } %>
-<% }); %>
+<% if (c.esEnum) { -%>
+    @Enumerated(EnumType.STRING)
+<% } -%>
+    @Column(name = "<%= c.columna %>")
+    private <%= c.java %> <%= c.campo %>;
+<% }); -%>
+<% relaciones.forEach(function(r) { -%>
 
-<% relations.forEach(function(rel) { %>
-    @ManyToOne
-    @JoinColumn(name = "<%= rel.colName %>")
-    private <%= rel.RefClass %> <%= rel.refName %>;
-<% }); %>
+    @<%= r.tipo %>
+    @JoinColumn(name = "<%= r.columna %>"<%= r.tipo === 'OneToOne' ? ', unique = true' : '' %><%= r.obligatoria ? ', nullable = false' : '' %>)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+    private <%= r.destinoJava %> <%= r.campo %>;
+<% }); -%>
+<% inversas.forEach(function(inv) { -%>
 
-    public <%= EntityName %>() {}
+    // Lado inverso de la relación: se ignora en el JSON para evitar ciclos infinitos.
+<% if (inv.tipo === 'OneToOne') { -%>
+    @OneToOne(mappedBy = "<%= inv.mappedBy %>"<%= inv.cascada ? ', cascade = CascadeType.REMOVE' : '' %>)
+    @JsonIgnore
+    private <%= inv.destinoJava %> <%= inv.campo %>;
+<% } else { -%>
+    @OneToMany(mappedBy = "<%= inv.mappedBy %>"<%= inv.cascada ? ', cascade = CascadeType.REMOVE' : '' %>)
+    @JsonIgnore
+    private List<<%= inv.destinoJava %>> <%= inv.campo %> = new ArrayList<>();
+<% } -%>
+<% }); -%>
+
+    public <%= clase.javaName %>() {}
+<% if (!padre) { -%>
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+<% } -%>
+<% clase.campos.forEach(function(c) { var cap = c.campo.charAt(0).toUpperCase() + c.campo.slice(1); -%>
 
-<% columns.forEach(function(col) { %>
-<% if (col.fieldName.toLowerCase() !== 'id') { %>
-<% if (col.name.toLowerCase().startsWith('id_')) { 
-     let refName = col.name.toLowerCase().replace('id_', '');
-     let RefClass = refName.charAt(0).toUpperCase() + refName.slice(1);
-%>
-    public <%= RefClass %> get<%= RefClass %>() { return this.<%= refName %>; }
-    public void set<%= RefClass %>(<%= RefClass %> <%= refName %>) { this.<%= refName %> = <%= refName %>; }
-<% } else { %>
-    public <%= col.javaType %> get<%= col.FieldNameCapital %>() { return this.<%= col.fieldName %>; }
-    public void set<%= col.FieldNameCapital %>(<%= col.javaType %> <%= col.fieldName %>) { this.<%= col.fieldName %> = <%= col.fieldName %>; }
-<% } %>
-<% } %>
-<% }); %>
+    public <%= c.java %> get<%= cap %>() { return <%= c.campo %>; }
+    public void set<%= cap %>(<%= c.java %> <%= c.campo %>) { this.<%= c.campo %> = <%= c.campo %>; }
+<% }); -%>
+<% relaciones.forEach(function(r) { var cap = r.campo.charAt(0).toUpperCase() + r.campo.slice(1); -%>
 
-<% relations.forEach(function(rel) { %>
-    public <%= rel.RefClass %> get<%= rel.RefClass %>() { return this.<%= rel.refName %>; }
-    public void set<%= rel.RefClass %>(<%= rel.RefClass %> <%= rel.refName %>) { this.<%= rel.refName %> = <%= rel.refName %>; }
-<% }); %>
+    public <%= r.destinoJava %> get<%= cap %>() { return <%= r.campo %>; }
+    public void set<%= cap %>(<%= r.destinoJava %> <%= r.campo %>) { this.<%= r.campo %> = <%= r.campo %>; }
+<% }); -%>
+<% inversas.forEach(function(inv) { var cap = inv.campo.charAt(0).toUpperCase() + inv.campo.slice(1); var t = inv.tipo === 'OneToOne' ? inv.destinoJava : 'List<' + inv.destinoJava + '>'; -%>
+
+    public <%- t %> get<%= cap %>() { return <%= inv.campo %>; }
+    public void set<%= cap %>(<%- t %> <%= inv.campo %>) { this.<%= inv.campo %> = <%= inv.campo %>; }
+<% }); -%>
 }

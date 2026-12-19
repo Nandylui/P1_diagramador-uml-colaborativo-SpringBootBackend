@@ -2,6 +2,10 @@
 // Controlador para manejar las solicitudes relacionadas con las salas de trabajo
 
 const db = require("../config/db");
+const {
+  actualizarDiagramaEnMemoria,
+  obtenerDiagramaEnMemoria,
+} = require("../realtime/colaboracion");
 
 // Función auxiliar para generar un código de 6 caracteres
 const generarCodigoInvitacion = () => {
@@ -238,6 +242,8 @@ const guardarDiagrama = async (req, res) => {
       "UPDATE rooms SET diagrama = $1 WHERE id = $2",
       [diagrama, id]
     );
+    // Si la sala está abierta, el estado en memoria de la colaboración también se actualiza
+    actualizarDiagramaEnMemoria(id, diagrama);
 
     res.status(200).json({
       mensaje: "Diagrama guardado correctamente",
@@ -290,7 +296,8 @@ const obtenerDiagrama = async (req, res) => {
     }
 
     res.status(200).json({
-      diagrama: sala.rows[0].diagrama || {},
+      // Si hay usuarios editando, el estado más reciente está en memoria
+      diagrama: obtenerDiagramaEnMemoria(id) || sala.rows[0].diagrama || {},
     });
 
   } catch (error) {

@@ -18,6 +18,7 @@ import {
   Upload,
   Download,
   Code,
+  Smartphone,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import ReactFlow, {
@@ -35,15 +36,47 @@ import ReactFlow, {
   updateEdge,
   useReactFlow,
   useNodes,
+  useEdges,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import ReactMarkdown from "react-markdown";
+import {
+  buscarEnlace,
+  completarIntermedias,
+  crearIntermedia,
+  esMuchosAMuchos,
+  limpiarIntermedias,
+  sincronizarRenombre,
+  nombreDeClase,
+  estereotipoDeClase,
+  armarEtiqueta,
+  ESTEREOTIPOS,
+} from "../utils/intermedias";
+import { diagramaDesdeImagen } from "../utils/imagen";
+import { asignarConexiones, puntoMedioRelacion } from "../utils/conexiones";
+import {
+  resolverNodo,
+  posicionLibre,
+  diagramaUsaId,
+  tipoIdDelDiagrama,
+  tieneId,
+  normalizarNombre,
+} from "../utils/operacionesIA";
+import {
+  aplicarOperacionesAristas,
+  aplicarOperacionesFoto,
+  aplicarOperacionesNodos,
+  calcularOperaciones,
+  tomarFoto,
+} from "../utils/colaboracion";
 import remarkGfm from "remark-gfm";
 
 // ==========================================
 // COMPONENTE: CLASE UML
 // ==========================================
 const UmlClassNode = ({ data, selected }) => {
+  const estereotipo = estereotipoDeClase(data.label);
+  const nombre = nombreDeClase(data.label);
   return (
     <div
       className={`bg-white border-2 shadow-md font-sans text-sm min-w-[200px] rounded-sm relative group ${selected ? "border-blue-500 shadow-blue-200 shadow-lg" : "border-gray-800"}`}
@@ -51,7 +84,18 @@ const UmlClassNode = ({ data, selected }) => {
       <div
         className={`border-b-2 font-bold text-center py-2 px-3 text-black ${selected ? "bg-blue-100 border-blue-500" : "bg-blue-50 border-gray-800"}`}
       >
-        {data.label}
+        {estereotipo === "interface" && (
+          <div className="text-[11px] font-normal italic">«interface»</div>
+        )}
+        {estereotipo === "enum" && (
+          <div className="text-[11px] font-normal italic">«enumeration»</div>
+        )}
+        <div className={estereotipo === "abstract" || estereotipo === "interface" ? "italic" : ""}>
+          {nombre}
+        </div>
+        {estereotipo === "abstract" && (
+          <div className="text-[10px] font-normal">{"{abstract}"}</div>
+        )}
       </div>
       <div
         className={`border-b-2 p-3 min-h-[40px] text-gray-700 font-mono text-xs ${selected ? "border-blue-500" : "border-gray-800"}`}
@@ -250,6 +294,7 @@ const UmlClassNode = ({ data, selected }) => {
 // ==========================================
 const AssociativeLinkEdge = ({ sourceX, sourceY, data }) => {
   const nodes = useNodes();
+  const edges = useEdges();
   const origSource = nodes.find((n) => n.id === data?.originalSource);
   const origTarget = nodes.find((n) => n.id === data?.originalTarget);
 
@@ -268,6 +313,21 @@ const AssociativeLinkEdge = ({ sourceX, sourceY, data }) => {
 
     targetX = (sX + wS / 2 + tX + wT / 2) / 2;
     targetY = (sY + hS / 2 + tY + hT / 2) / 2;
+
+    // Centro real de la línea de la relación (según sus puntos de conexión)
+    const relacion =
+      edges.find((e) => e.id === data?.asociacionId) ||
+      edges.find(
+        (e) =>
+          e.type !== "associativeLink" &&
+          e.source === data?.originalSource &&
+          e.target === data?.originalTarget,
+      );
+    const medio = relacion ? puntoMedioRelacion(relacion, nodes) : null;
+    if (medio) {
+      targetX = medio.x;
+      targetY = medio.y;
+    }
   }
 
   const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
@@ -288,7 +348,7 @@ const CustomUMLEdge = ({
   data,
   selected,
 }) => {
-  const { setEdges, setNodes, getNodes } = useReactFlow();
+  const { setEdges, setNodes, getNodes, getEdges } = useReactFlow();
   const type = data?.label || "Asociación";
 
   const angle = Math.atan2(targetY - sourceY, targetX - sourceX);
@@ -384,78 +444,27 @@ const CustomUMLEdge = ({
     return null;
   };
 
-  const crearTablaIntermedia = (edgeActual) => {
-    const todosLosNodos = getNodes();
-    const nodoOrigen = todosLosNodos.find((n) => n.id === edgeActual.source);
-    const nodoDestino = todosLosNodos.find((n) => n.id === edgeActual.target);
-    if (!nodoOrigen || !nodoDestino) return;
-
-    const midX = (nodoOrigen.position.x + nodoDestino.position.x) / 2;
-    const midY = Math.min(nodoOrigen.position.y, nodoDestino.position.y) - 180;
-
-    const nombreOrigen = nodoOrigen.data.label.replace("<<interface>>\n", "");
-    const nombreDestino = nodoDestino.data.label.replace("<<interface>>\n", "");
-    const idNuevaClase = `nodo-assoc-${Date.now()}`;
-
-    const nuevaClase = {
-      id: idNuevaClase,
-      type: "umlClass",
-      position: { x: midX, y: midY },
-      data: {
-        label: `${nombreOrigen}_${nombreDestino}`,
-        atributos: [
-          `+ id_${nombreOrigen.toLowerCase()}: int`,
-          `+ id_${nombreDestino.toLowerCase()}: int`,
-        ],
-        metodos: [],
-      },
-    };
-
-    const lineaSegmentada = {
-      id: `edge-assoc-${Date.now()}`,
-      source: idNuevaClase,
-      target: edgeActual.target,
-      type: "associativeLink",
-      data: {
-        originalSource: edgeActual.source,
-        originalTarget: edgeActual.target,
-      },
-    };
-
-    setNodes((nds) => [...nds, nuevaClase]);
-    setEdges((eds) => [...eds, lineaSegmentada]);
-  };
-
+  // Si la relación queda muchos a muchos se crea su clase intermedia (una sola vez)
   const actualizarMultiplicidad = (tipo, valor) => {
-    setEdges((eds) => {
-      const nuevosEdges = eds.map((e) =>
-        e.id === id
-          ? { ...e, data: { ...e.data, [`${tipo}Multiplicity`]: valor } }
-          : e,
-      );
-      const currentEdge = nuevosEdges.find((e) => e.id === id);
-      const valFrom = (currentEdge.data.fromMultiplicity || "").toLowerCase();
-      const valTo = (currentEdge.data.toMultiplicity || "").toLowerCase();
-      const isMany = (v) =>
-        v.includes("*") ||
-        v.includes("n") ||
-        v.includes("m") ||
-        v.includes("muchos");
+    const nuevosEdges = getEdges().map((e) =>
+      e.id === id
+        ? { ...e, data: { ...e.data, [`${tipo}Multiplicity`]: valor } }
+        : e,
+    );
+    const edgeActual = nuevosEdges.find((e) => e.id === id);
+    const creada =
+      edgeActual &&
+      esMuchosAMuchos(edgeActual) &&
+      !buscarEnlace(nuevosEdges, edgeActual)
+        ? crearIntermedia(edgeActual, getNodes())
+        : null;
 
-      if (
-        isMany(valFrom) &&
-        isMany(valTo) &&
-        !currentEdge.data.hasAssociativeClass
-      ) {
-        setTimeout(() => crearTablaIntermedia(currentEdge), 50);
-        return nuevosEdges.map((e) =>
-          e.id === id
-            ? { ...e, data: { ...e.data, hasAssociativeClass: true } }
-            : e,
-        );
-      }
-      return nuevosEdges;
-    });
+    if (creada) {
+      setNodes((nds) => [...nds, creada.nodo]);
+      setEdges([...nuevosEdges, creada.enlace]);
+    } else {
+      setEdges(nuevosEdges);
+    }
   };
 
   const perpAngle = angle - Math.PI / 2;
@@ -520,6 +529,29 @@ const CustomUMLEdge = ({
             />
           </div>
         )}
+        {/* Roles de la asociación (se editan en el panel de propiedades) */}
+        {showMultiplicity && data?.fromRole && (
+          <div
+            style={{
+              position: "absolute",
+              transform: `translate(-50%, -50%) translate(${sourceX + Math.cos(angle) * 80 + offsetX}px,${sourceY + Math.sin(angle) * 80 + offsetY}px)`,
+            }}
+            className="text-[10px] italic text-gray-700 bg-white/80 px-1 rounded"
+          >
+            {data.fromRole}
+          </div>
+        )}
+        {showMultiplicity && data?.toRole && (
+          <div
+            style={{
+              position: "absolute",
+              transform: `translate(-50%, -50%) translate(${targetX - Math.cos(angle) * 80 + offsetX}px,${targetY - Math.sin(angle) * 80 + offsetY}px)`,
+            }}
+            className="text-[10px] italic text-gray-700 bg-white/80 px-1 rounded"
+          >
+            {data.toRole}
+          </div>
+        )}
       </EdgeLabelRenderer>
     </>
   );
@@ -578,7 +610,18 @@ export default function Pizarra() {
   const [aristaSeleccionada, setAristaSeleccionada] = useState(null);
 
   const socketRef = useRef(null);
-  const esActualizacionRemota = useRef(false);
+  // Última versión del diagrama que se compartió con la sala (para enviar solo los cambios)
+  const fotoRef = useRef(tomarFoto([], []));
+  const temporizadorEnvioRef = useRef(null);
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  const [usuariosConectados, setUsuariosConectados] = useState([]);
+  const [conectado, setConectado] = useState(false);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
 
   useEffect(() => {
     if (id === "individual") {
@@ -586,43 +629,52 @@ export default function Pizarra() {
       return;
     }
 
-    socketRef.current = io("http://localhost:3000");
-    socketRef.current.emit("unirse-pizarra", id);
+    const token = sessionStorage.getItem("token");
+    const socket = io("http://localhost:3000", { auth: { token } });
+    socketRef.current = socket;
 
-    const cargarDiagrama = async () => {
-      try {
-        const token = sessionStorage.getItem("token")
-        const res = await fetch(
-          `http://localhost:3000/api/salas/${id}/diagrama`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
-        if (res.ok) {
-          const data = await res.json();
-          if (data.diagrama && data.diagrama.nodes) {
-            esActualizacionRemota.current = true;
-            setNodes(data.diagrama.nodes);
-            setEdges(data.diagrama.edges || []);
-          }
+    // Al conectar (o reconectar) se pide el estado actual de la sala
+    socket.on("connect", () => {
+      setConectado(true);
+      socket.emit("unirse-pizarra", id, (respuesta) => {
+        if (!respuesta?.ok) {
+          alert(respuesta?.error || "No se pudo entrar a la sala");
+          setCargandoInicial(false);
+          return;
         }
-      } catch (error) {
-        console.error("Error al cargar diagrama de BD:", error);
-      } finally {
+        const diagrama = respuesta.diagrama || {};
+        const nuevosNodos = diagrama.nodes || [];
+        const nuevasAristas = diagrama.edges || [];
+        fotoRef.current = tomarFoto(nuevosNodos, nuevasAristas);
+        setNodes(nuevosNodos);
+        setEdges(nuevasAristas);
         setCargandoInicial(false);
-      }
-    };
-
-    cargarDiagrama();
-
-    socketRef.current.on("actualizar-pizarra", (diagramaRemoto) => {
-      esActualizacionRemota.current = true;
-      setNodes(diagramaRemoto.nodes || []);
-      setEdges(diagramaRemoto.edges || []);
+      });
     });
 
+    socket.on("disconnect", () => setConectado(false));
+
+    socket.on("connect_error", (error) => {
+      console.error("Error de conexión en tiempo real:", error.message);
+      setConectado(false);
+      setCargandoInicial(false);
+    });
+
+    // Cambios parciales de otros colaboradores
+    socket.on("cambios-diagrama", ({ operaciones }) => {
+      if (!Array.isArray(operaciones)) return;
+      fotoRef.current = aplicarOperacionesFoto(fotoRef.current, operaciones);
+      setNodes((nds) => aplicarOperacionesNodos(nds, operaciones));
+      setEdges((eds) => aplicarOperacionesAristas(eds, operaciones));
+    });
+
+    socket.on("usuarios-sala", (lista) => setUsuariosConectados(lista || []));
+
     return () => {
-      if (socketRef.current) socketRef.current.disconnect();
+      clearTimeout(temporizadorEnvioRef.current);
+      socket.emit("salir-pizarra", id);
+      socket.disconnect();
+      socketRef.current = null;
     };
   }, [id]);
 
@@ -699,42 +751,25 @@ export default function Pizarra() {
     };
   }, [id]);
 
+  // Envía a la sala solo los nodos/relaciones que cambiaron (agrupados cada 60 ms).
+  // El servidor los reparte a los demás y guarda el diagrama en la BD.
   useEffect(() => {
     if (id === "individual" || !socketRef.current || cargandoInicial) return;
+    if (temporizadorEnvioRef.current) return;
 
-    if (esActualizacionRemota.current) {
-      esActualizacionRemota.current = false;
-      return;
-    }
-
-    const diagramaActual = { nodes, edges };
-
-    socketRef.current.emit("cambio-diagrama", {
-      salaId: id,
-      diagrama: diagramaActual,
-    });
-
-    const token = sessionStorage.getItem("token")
-    fetch(`http://localhost:3000/api/salas/${id}/diagrama`, {
-    method: "PUT",
-    headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ diagrama: diagramaActual }),
-})
-.then(async (respuesta) => {
-    const data = await respuesta.json();
-
-    if (!respuesta.ok) {
-        throw new Error(data.message || "No se pudo guardar el diagrama");
-    }
-
-    console.log("Diagrama guardado correctamente:", data.mensaje);
-})
-.catch((error) => {
-    console.error("Error en el guardado automático:", error);
-});
+    temporizadorEnvioRef.current = setTimeout(() => {
+      temporizadorEnvioRef.current = null;
+      const socket = socketRef.current;
+      if (!socket || !socket.connected) return;
+      const { operaciones, foto } = calcularOperaciones(
+        fotoRef.current,
+        nodesRef.current,
+        edgesRef.current,
+      );
+      if (operaciones.length === 0) return;
+      fotoRef.current = foto;
+      socket.emit("cambios-diagrama", { salaId: id, operaciones });
+    }, 60);
   }, [nodes, edges, id, cargandoInicial]);
 
   const onNodesChange = useCallback(
@@ -748,9 +783,38 @@ export default function Pizarra() {
 
   const onEdgeUpdate = useCallback(
     (oldEdge, newConnection) => {
-      setEdges((els) => updateEdge(oldEdge, newConnection, els));
+      // Se conserva el id para que la clase intermedia siga unida a su relación
+      const aristas = updateEdge(oldEdge, newConnection, edgesRef.current, {
+        shouldReplaceId: false,
+      });
+      const cambioDeClase =
+        newConnection.source !== oldEdge.source ||
+        newConnection.target !== oldEdge.target;
+      if (!cambioDeClase) {
+        setEdges(aristas);
+        return;
+      }
+
+      // Si la relación pasó a otra clase, su intermedia se rehace con los nombres nuevos
+      let nuevosNodos = nodesRef.current;
+      let nuevasAristas = aristas;
+      const enlace = buscarEnlace(aristas, oldEdge);
+      if (enlace) {
+        nuevosNodos = nuevosNodos.filter((n) => n.id !== enlace.source);
+        nuevasAristas = nuevasAristas.filter((e) => e.id !== enlace.id);
+      }
+      const editada = nuevasAristas.find((e) => e.id === oldEdge.id);
+      if (editada && esMuchosAMuchos(editada)) {
+        const creada = crearIntermedia(editada, nuevosNodos);
+        if (creada) {
+          nuevosNodos = [...nuevosNodos, creada.nodo];
+          nuevasAristas = [...nuevasAristas, creada.enlace];
+        }
+      }
+      setNodes(nuevosNodos);
+      setEdges(nuevasAristas);
     },
-    [setEdges],
+    [setEdges, setNodes],
   );
 
   const onConnect = useCallback(
@@ -799,17 +863,34 @@ export default function Pizarra() {
         x: event.clientX,
         y: event.clientY,
       });
-      const isInterface = type === "umlInterface";
+      const plantillas = {
+        umlClass: {
+          label: "NuevaClase",
+          atributos: ["+ nuevoAtributo: String"],
+          metodos: ["+ nuevoMetodo(): void"],
+        },
+        umlInterface: {
+          label: "<<interface>>\nNuevaInterfaz",
+          atributos: [],
+          metodos: ["+ nuevoMetodo(): void"],
+        },
+        umlAbstract: {
+          label: "<<abstract>>\nClaseAbstracta",
+          atributos: ["# nuevoAtributo: String"],
+          metodos: ["+ nuevoMetodo(): void"],
+        },
+        umlEnum: {
+          label: "<<enumeration>>\nNuevaEnumeracion",
+          atributos: ["VALOR_1", "VALOR_2"],
+          metodos: [],
+        },
+      };
 
       const newNode = {
         id: `nodo-${Date.now()}`,
         type: "umlClass",
         position,
-        data: {
-          label: isInterface ? "<<interface>>\nNuevaInterfaz" : "NuevaClase",
-          atributos: ["+ nuevoAtributo: String"],
-          metodos: ["+ nuevoMetodo(): void"],
-        },
+        data: { ...(plantillas[type] || plantillas.umlClass) },
       };
       setNodes((nds) => nds.concat(newNode));
     },
@@ -832,17 +913,42 @@ export default function Pizarra() {
   };
 
   const actualizarNodo = (idNodo, nuevosDatos) => {
-    setNodes((nds) =>
-      nds.map((n) => {
-        if (n.id === idNodo) {
-          const nodoActualizado = { ...n, data: { ...n.data, ...nuevosDatos } };
-          setNodoSeleccionado(nodoActualizado);
-          return nodoActualizado;
-        }
-        return n;
-      }),
-    );
+    const nodoAnterior = nodes.find((n) => n.id === idNodo);
+    if (!nodoAnterior) return;
+    const nodoActualizado = {
+      ...nodoAnterior,
+      data: { ...nodoAnterior.data, ...nuevosDatos },
+    };
+    let nuevosNodos = nodes.map((n) => (n.id === idNodo ? nodoActualizado : n));
+    // Si cambió el nombre, las clases intermedias que la usan se actualizan
+    if (
+      nuevosDatos.label !== undefined &&
+      nuevosDatos.label !== nodoAnterior.data.label
+    ) {
+      nuevosNodos = sincronizarRenombre(
+        nuevosNodos,
+        edges,
+        idNodo,
+        nodoAnterior.data.label,
+        nuevosDatos.label,
+      );
+    }
+    setNodes(nuevosNodos);
+    setNodoSeleccionado(nodoActualizado);
   };
+
+  // Mantiene coherentes las clases intermedias: se borran junto con su relación
+  // o con una de sus clases, y se quitan las líneas punteadas huérfanas.
+  useEffect(() => {
+    const revisado = limpiarIntermedias(nodes, edges);
+    if (!revisado.cambio) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- corrección puntual, no se repite
+    setNodes(revisado.nodes);
+    setEdges(revisado.edges);
+    setNodoSeleccionado((sel) =>
+      sel && !revisado.nodes.some((n) => n.id === sel.id) ? null : sel,
+    );
+  }, [nodes, edges]);
 
   const eliminarNodoSeleccionado = () => {
     setNodes((nds) => nds.filter((n) => n.id !== nodoSeleccionado.id));
@@ -853,6 +959,14 @@ export default function Pizarra() {
       ),
     );
     setNodoSeleccionado(null);
+  };
+
+  const actualizarArista = (idArista, nuevosDatos) => {
+    const actual = edges.find((e) => e.id === idArista);
+    if (!actual) return;
+    const actualizada = { ...actual, data: { ...actual.data, ...nuevosDatos } };
+    setEdges(edges.map((e) => (e.id === idArista ? actualizada : e)));
+    setAristaSeleccionada(actualizada);
   };
 
   const eliminarAristaSeleccionada = () => {
@@ -1024,7 +1138,7 @@ export default function Pizarra() {
         const data = await respuesta.json();
         if (data.diagrama && data.diagrama.nodes) {
           setNodes(data.diagrama.nodes);
-          setEdges(data.diagrama.edges || []);
+          setEdges(asignarConexiones(data.diagrama.edges || [], data.diagrama.nodes));
         } else {
           alert("El archivo no contiene un diagrama compatible.");
         }
@@ -1063,11 +1177,12 @@ export default function Pizarra() {
     }
   };
 
-  const handleExportarSpringBoot = async () => {
+  // Descarga el backend Spring Boot ("spring") o la app móvil Flutter ("flutter")
+  const handleExportarProyecto = async (tipo) => {
     try {
       const token = sessionStorage.getItem("token")
       const respuesta = await fetch(
-        `http://localhost:3000/api/salas/exportar/spring-local`,
+        `http://localhost:3000/api/salas/exportar/${tipo}-local`,
         {
           method: "POST",
           headers: {
@@ -1078,14 +1193,22 @@ export default function Pizarra() {
         },
       );
 
-      if (!respuesta.ok)
-        throw new Error("Error al generar el proyecto Spring Boot");
+      if (!respuesta.ok) {
+        const data = await respuesta.json().catch(() => ({}));
+        throw new Error(
+          data.error ||
+            (tipo === "flutter"
+              ? "Error al generar la app Flutter"
+              : "Error al generar el proyecto Spring Boot"),
+        );
+      }
 
       const blob = await respuesta.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `proyecto-springboot.zip`;
+      a.download =
+        tipo === "flutter" ? `app-flutter.zip` : `proyecto-springboot.zip`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -1162,6 +1285,14 @@ const manejarGeneracionIA = async () => {
     let nuevosNodos = [...nodes];
     let nuevasAristas = [...edges];
 
+    // La IA no conoce los ids que la pizarra da a las clases nuevas: puede referirse a
+    // ellas con un id temporal o por su nombre. Aquí se traducen al id real.
+    const temporales = new Map();
+    const nodosCreados = [];
+    const avisos = [];
+    const usaId = diagramaUsaId(nodes);
+    const tipoId = tipoIdDelDiagrama(nodes);
+
     // Compara nombres de métodos y atributos de forma flexible.
     const coincideElemento = (elemento, buscado) => {
       if (!elemento || !buscado) return false;
@@ -1176,7 +1307,13 @@ const manejarGeneracionIA = async () => {
       );
     };
 
-    operaciones.forEach((operacion, index) => {
+    operaciones.forEach((operacionIA, index) => {
+      const operacion = { ...operacionIA };
+      if (operacion.nodoId) {
+        operacion.nodoId =
+          resolverNodo(operacion.nodoId, nuevosNodos, temporales) ?? operacion.nodoId;
+      }
+
       switch (operacion.accion) {
 
         // CREAR CLASE
@@ -1185,31 +1322,48 @@ const manejarGeneracionIA = async () => {
 
           if (!nombre) break;
 
-          const yaExiste = nuevosNodos.some(
+          const existente = nuevosNodos.find(
             (nodo) =>
-              nodo.data.label.toLowerCase() === nombre.toLowerCase()
+              !nodo.data?.intermedia &&
+              normalizarNombre(nombreDeClase(nodo.data.label)) === normalizarNombre(nombre)
           );
 
-          if (yaExiste) {
+          if (existente) {
+            // Si la IA la vuelve a "crear", sus relaciones apuntan a la clase que ya existe
             console.warn(`La clase ${nombre} ya existe.`);
+            if (operacion.id) temporales.set(String(operacion.id).trim(), existente.id);
             break;
           }
 
           const nuevoId = `${nombre}_${Date.now()}_${index}`;
+          if (operacion.id) temporales.set(String(operacion.id).trim(), nuevoId);
+          temporales.set(normalizarNombre(nombre), nuevoId);
+
+          const textoEstereotipo = String(operacion.estereotipo || "class").toLowerCase();
+          const estereotipo = textoEstereotipo.startsWith("enum")
+            ? "enum"
+            : ESTEREOTIPOS[textoEstereotipo]
+              ? textoEstereotipo
+              : "class";
+
+          // Si las demás clases tienen "id", la nueva también lo lleva
+          let atributos = Array.isArray(operacion.atributos) ? operacion.atributos : [];
+          if (usaId && (estereotipo === "class" || estereotipo === "abstract") && !tieneId(atributos)) {
+            atributos = [`+ id: ${tipoId}`, ...atributos];
+          }
 
           nuevosNodos.push({
             id: nuevoId,
             type: "umlClass",
-            position: {
-              x: 200 + nuevosNodos.length * 80,
-              y: 100 + nuevosNodos.length * 80,
-            },
+            // Posición provisional; al final se ubica junto a la clase con la que se relaciona
+            position: posicionLibre(nuevosNodos),
             data: {
-              label: nombre,
-              atributos: operacion.atributos || [],
-              metodos: operacion.metodos || [],
+              label: armarEtiqueta(nombre, estereotipo),
+              atributos,
+              metodos: Array.isArray(operacion.metodos) ? operacion.metodos : [],
             },
           });
+          nodosCreados.push(nuevoId);
 
           break;
         }
@@ -1372,15 +1526,17 @@ const manejarGeneracionIA = async () => {
 
         // CREAR RELACIÓN
         case "crear_relacion": {
-          const origenExiste = nuevosNodos.some(
-            (nodo) => nodo.id === operacion.sourceId
-          );
+          const refOrigen = operacion.sourceId ?? operacion.source ?? operacion.origen;
+          const refDestino = operacion.targetId ?? operacion.target ?? operacion.destino;
+          const sourceId = resolverNodo(refOrigen, nuevosNodos, temporales);
+          const targetId = resolverNodo(refDestino, nuevosNodos, temporales);
 
-          const destinoExiste = nuevosNodos.some(
-            (nodo) => nodo.id === operacion.targetId
-          );
-
-          if (!origenExiste || !destinoExiste) break;
+          if (!sourceId || !targetId) {
+            avisos.push(
+              `No se pudo crear la relación entre "${refOrigen ?? "?"}" y "${refDestino ?? "?"}" porque no se encontró una de las clases.`
+            );
+            break;
+          }
 
           const tipo = (operacion.tipo || "association").toLowerCase();
 
@@ -1397,13 +1553,15 @@ const manejarGeneracionIA = async () => {
 
           nuevasAristas.push({
             id: `edge-${Date.now()}-${index}`,
-            source: operacion.sourceId,
-            target: operacion.targetId,
+            source: sourceId,
+            target: targetId,
             type: "umlEdge",
             data: {
               label: etiqueta,
               fromMultiplicity: operacion.fromMultiplicity || "",
               toMultiplicity: operacion.toMultiplicity || "",
+              fromRole: operacion.fromRole || "",
+              toRole: operacion.toRole || "",
             },
           });
 
@@ -1424,9 +1582,37 @@ const manejarGeneracionIA = async () => {
       }
     });
 
+    // Cada clase nueva se ubica junto a la clase con la que se relaciona, sin encimarse
+    const colocados = new Set();
+    nodosCreados.forEach((idNuevo) => {
+      if (!nuevosNodos.some((n) => n.id === idNuevo)) return; // la borró otra operación
+      const fijos = nuevosNodos.filter(
+        (n) => n.id !== idNuevo && (!nodosCreados.includes(n.id) || colocados.has(n.id))
+      );
+      const idsFijos = new Set(fijos.map((n) => n.id));
+      const arista = nuevasAristas.find(
+        (a) =>
+          (a.source === idNuevo && idsFijos.has(a.target)) ||
+          (a.target === idNuevo && idsFijos.has(a.source))
+      );
+      const idVecino = arista ? (arista.source === idNuevo ? arista.target : arista.source) : null;
+      const vecino = idVecino ? fijos.find((n) => n.id === idVecino) : null;
+      const posicion = posicionLibre(fijos, vecino);
+      nuevosNodos = nuevosNodos.map((n) => (n.id === idNuevo ? { ...n, position: posicion } : n));
+      colocados.add(idNuevo);
+    });
+
+    // Las relaciones nuevas se conectan por los lados que se miran
+    nuevasAristas = asignarConexiones(nuevasAristas, nuevosNodos);
+
+    // Las relaciones muchos a muchos creadas por la IA también llevan clase intermedia
+    const completado = completarIntermedias(nuevosNodos, nuevasAristas);
+
     // Aplicamos los cambios al lienzo.
-    setNodes(nuevosNodos);
-    setEdges(nuevasAristas);
+    setNodes(completado.nodes);
+    setEdges(asignarConexiones(completado.edges, completado.nodes));
+
+    if (avisos.length > 0) alert(avisos.join("\n"));
 
     console.log("Operaciones ejecutadas:", operaciones);
 
@@ -1522,64 +1708,53 @@ const manejarGeneracionIA = async () => {
         },
       );
 
+      const data = await respuesta.json().catch(() => ({}));
+
       if (!respuesta.ok)
-        throw new Error("Error en el servidor al procesar la imagen");
-      const data = await respuesta.json();
+        throw new Error(
+          data.detalle || data.error || "Error en el servidor al procesar la imagen",
+        );
 
-      if (data.diagrama && data.diagrama.clases) {
-        const offsetY = nodes.length > 0 ? nodes.length * 40 : 0;
-        const batchId = Date.now();
-        const nuevosNodos = data.diagrama.clases.map((clase, index) => ({
-          id: `${clase.nombre}_${batchId}`,
-          type: "umlClass",
-          position: { x: 200 + index * 250, y: 100 + offsetY + index * 150 },
-          data: {
-            label: clase.nombre,
-            atributos: clase.atributos,
-            metodos: clase.metodos,
-          },
-        }));
+      if (data.diagrama && Array.isArray(data.diagrama.clases)) {
+        if (data.diagrama.clases.length === 0) {
+          alert("La IA no encontró clases en la imagen.");
+          return;
+        }
 
-        const nuevasRelaciones = data.diagrama.relaciones
-          ? data.diagrama.relaciones.map((rel, index) => {
-              const typeLower = rel.type.toLowerCase();
-              let etiquetaEspanol = "Asociación";
+        // Si ya hay un diagrama se pregunta si reemplazarlo o agregar el de la foto al lado
+        let reemplazar = nodes.length === 0;
+        if (!reemplazar) {
+          reemplazar = window.confirm(
+            "¿Reemplazar el diagrama actual por el de la imagen?\n\nAceptar: reemplazar\nCancelar: agregarlo a la derecha del diagrama actual",
+          );
+        }
+        const desplazamiento = reemplazar
+          ? { x: 0, y: 0 }
+          : {
+              x: Math.max(...nodes.map((n) => n.position.x)) + 400,
+              y: Math.min(...nodes.map((n) => n.position.y)),
+            };
 
-              if (typeLower.includes("dependency"))
-                etiquetaEspanol = "Dependencia";
-              else if (
-                typeLower.includes("inheritance") ||
-                typeLower.includes("generalization")
-              )
-                etiquetaEspanol = "Generalización";
-              else if (typeLower.includes("realization"))
-                etiquetaEspanol = "Realización";
-              else if (typeLower.includes("aggregation"))
-                etiquetaEspanol = "Agregación";
-              else if (typeLower.includes("composition"))
-                etiquetaEspanol = "Composición";
-
-              return {
-                id: `edge-${rel.from}-${rel.to}-${index}-${batchId}`,
-                source: `${rel.from}_${batchId}`,
-                target: `${rel.to}_${batchId}`,
-                type: "umlEdge",
-                data: {
-                  label: etiquetaEspanol,
-                  fromMultiplicity: rel.fromMultiplicity || "",
-                  toMultiplicity: rel.toMultiplicity || "",
-                },
-              };
-            })
-          : [];
-
-        setNodes((nds) => [...nds, ...nuevosNodos]);
-        setEdges((eds) => [...eds, ...nuevasRelaciones]);
+        const leido = diagramaDesdeImagen(data.diagrama, desplazamiento);
+        const desdeImagen = {
+          nodes: leido.nodes,
+          edges: asignarConexiones(leido.edges, leido.nodes),
+        };
+        if (reemplazar) {
+          setNodes(desdeImagen.nodes);
+          setEdges(desdeImagen.edges);
+          setNodoSeleccionado(null);
+          setAristaSeleccionada(null);
+        } else {
+          setNodes((nds) => [...nds, ...desdeImagen.nodes]);
+          setEdges((eds) => [...eds, ...desdeImagen.edges]);
+        }
+        setTimeout(() => reactFlowInstance?.fitView({ padding: 0.2 }), 100);
       }
     } catch (error) {
       console.error(error);
       alert(
-        "Hubo un problema al procesar la imagen con la IA. Intenta con una foto más clara.",
+        `No se pudo procesar la imagen: ${error.message || "Intenta con una foto más clara."}`,
       );
     } finally {
       setCargandoIA(false);
@@ -1603,6 +1778,35 @@ const manejarGeneracionIA = async () => {
               ? "Modo Individual"
               : `Sala Colaborativa: ${id}`}
           </span>
+          {id !== "individual" && (
+            <div
+              className="flex items-center gap-1"
+              title={
+                conectado
+                  ? `Conectados: ${usuariosConectados.map((u) => u.nombre).join(", ")}`
+                  : "Sin conexión en tiempo real"
+              }
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${conectado ? "bg-emerald-400" : "bg-red-500"}`}
+              />
+              <div className="flex -space-x-2">
+                {usuariosConectados.slice(0, 5).map((u) => (
+                  <span
+                    key={u.id}
+                    className="w-6 h-6 rounded-full bg-sky-600 border-2 border-[#1e293b] text-[10px] font-bold flex items-center justify-center uppercase"
+                  >
+                    {String(u.nombre || "?").slice(0, 2)}
+                  </span>
+                ))}
+              </div>
+              {usuariosConectados.length > 5 && (
+                <span className="text-xs text-gray-300">
+                  +{usuariosConectados.length - 5}
+                </span>
+              )}
+            </div>
+          )}
           <span className="text-gray-500 font-light">|</span>
 
           <nav className="flex items-center gap-0.5 text-sm" ref={menuRef}>
@@ -1701,10 +1905,17 @@ const manejarGeneracionIA = async () => {
               </button>
 
               <button
-                onClick={handleExportarSpringBoot}
+                onClick={() => handleExportarProyecto("spring")}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 shadow border border-emerald-500 ml-2"
               >
                 <Code className="w-3.5 h-3.5" /> Exportar S_B
+              </button>
+              <button
+                onClick={() => handleExportarProyecto("flutter")}
+                title="Genera la app móvil Flutter que consume el backend"
+                className="bg-sky-600 hover:bg-sky-500 text-white px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 shadow border border-sky-500 ml-2"
+              >
+                <Smartphone className="w-3.5 h-3.5" /> Exportar Flutter
               </button>
             </div>
           </nav>
@@ -1738,6 +1949,32 @@ const manejarGeneracionIA = async () => {
                 <div className="bg-blue-50 h-6 border-b border-gray-400 text-[8px] flex flex-col items-center justify-center text-black leading-none">
                   <span className="italic">{"<<interface>>"}</span>
                   <span className="font-bold text-[9px] mt-0.5">Interface</span>
+                </div>
+                <div className="flex-1 border-b border-gray-400"></div>
+                <div className="flex-1"></div>
+              </div>
+              <div
+                onDragStart={(e) => onDragStart(e, "umlAbstract")}
+                draggable
+                title="Clase abstracta"
+                className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
+              >
+                <div className="bg-blue-50 h-6 border-b border-gray-400 text-[8px] flex flex-col items-center justify-center text-black leading-none">
+                  <span className="font-bold italic text-[9px]">Abstracta</span>
+                  <span className="mt-0.5">{"{abstract}"}</span>
+                </div>
+                <div className="flex-1 border-b border-gray-400"></div>
+                <div className="flex-1"></div>
+              </div>
+              <div
+                onDragStart={(e) => onDragStart(e, "umlEnum")}
+                draggable
+                title="Enumeración"
+                className="border border-gray-400 h-14 flex flex-col cursor-grab active:cursor-grabbing hover:bg-blue-50 transition-colors shadow-sm bg-white"
+              >
+                <div className="bg-blue-50 h-6 border-b border-gray-400 text-[8px] flex flex-col items-center justify-center text-black leading-none">
+                  <span className="italic">{"<<enumeration>>"}</span>
+                  <span className="font-bold text-[9px] mt-0.5">Enum</span>
                 </div>
                 <div className="flex-1 border-b border-gray-400"></div>
                 <div className="flex-1"></div>
@@ -1968,14 +2205,46 @@ const manejarGeneracionIA = async () => {
                     </label>
                     <input
                       type="text"
-                      value={nodoSeleccionado.data.label}
+                      value={nombreDeClase(nodoSeleccionado.data.label)}
                       onChange={(e) =>
                         actualizarNodo(nodoSeleccionado.id, {
-                          label: e.target.value,
+                          label: armarEtiqueta(
+                            e.target.value,
+                            estereotipoDeClase(nodoSeleccionado.data.label),
+                          ),
                         })
                       }
                       className="w-full border border-gray-300 rounded p-2 text-sm focus:border-blue-500 focus:outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Tipo
+                    </label>
+                    <select
+                      value={estereotipoDeClase(nodoSeleccionado.data.label)}
+                      onChange={(e) =>
+                        actualizarNodo(nodoSeleccionado.id, {
+                          label: armarEtiqueta(
+                            nombreDeClase(nodoSeleccionado.data.label),
+                            e.target.value,
+                          ),
+                        })
+                      }
+                      className="w-full border border-gray-300 rounded p-2 text-sm focus:border-blue-500 focus:outline-none bg-white"
+                    >
+                      {Object.entries(ESTEREOTIPOS).map(([clave, info]) => (
+                        <option key={clave} value={clave}>
+                          {info.texto}
+                        </option>
+                      ))}
+                    </select>
+                    {estereotipoDeClase(nodoSeleccionado.data.label) === "enum" && (
+                      <p className="text-[11px] text-gray-500 mt-1">
+                        En una enumeración cada atributo es un valor (por ejemplo PENDIENTE).
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -2102,6 +2371,71 @@ const manejarGeneracionIA = async () => {
                   <div className="bg-blue-50 text-blue-800 p-3 rounded border border-blue-200 text-center font-bold text-xs uppercase">
                     {aristaSeleccionada.data?.label || "Relación"}
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Tipo de relación
+                    </label>
+                    <select
+                      value={aristaSeleccionada.data?.label || "Asociación"}
+                      onChange={(e) =>
+                        actualizarArista(aristaSeleccionada.id, {
+                          label: e.target.value,
+                        })
+                      }
+                      className="w-full border border-gray-300 rounded p-2 text-sm focus:border-blue-500 focus:outline-none bg-white"
+                    >
+                      {[
+                        "Asociación",
+                        "Agregación",
+                        "Composición",
+                        "Generalización",
+                        "Realización",
+                        "Dependencia",
+                      ].map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {["Asociación", "Agregación", "Composición"].includes(
+                    aristaSeleccionada.data?.label || "Asociación",
+                  ) && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">
+                          Rol en el origen
+                        </label>
+                        <input
+                          type="text"
+                          value={aristaSeleccionada.data?.fromRole || ""}
+                          placeholder="ej. jefe"
+                          onChange={(e) =>
+                            actualizarArista(aristaSeleccionada.id, {
+                              fromRole: e.target.value,
+                            })
+                          }
+                          className="w-full border border-gray-300 rounded p-2 text-sm focus:border-blue-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">
+                          Rol en el destino
+                        </label>
+                        <input
+                          type="text"
+                          value={aristaSeleccionada.data?.toRole || ""}
+                          placeholder="ej. empleados"
+                          onChange={(e) =>
+                            actualizarArista(aristaSeleccionada.id, {
+                              toRole: e.target.value,
+                            })
+                          }
+                          className="w-full border border-gray-300 rounded p-2 text-sm focus:border-blue-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
                   <p className="text-xs text-gray-500 text-center">
                     Para editar las multiplicidades, haz clic directamente en
                     los números sobre la línea en el lienzo.

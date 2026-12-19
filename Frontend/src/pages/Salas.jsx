@@ -1,7 +1,7 @@
 //src/pages/Salas.jsx
 // Página de Salas Colaborativas
 import { useState, useEffect, useCallback } from 'react';
-import { HelpCircle, Settings, Users, Plus, Download, Trash2, PenTool, X, LogOut, User } from 'lucide-react';
+import { HelpCircle, Settings, Users, Plus, Download, Trash2, PenTool, X, LogOut, User, Smartphone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export default function Salas() {
@@ -121,22 +121,26 @@ export default function Salas() {
   // ==========================================
   // EXPORTAR A SPRING BOOT DESDE EL BOTÓN
   // ==========================================
-  const handleExportarSpring = async (idSala) => {
+  // tipo: "spring" (backend) o "flutter" (app móvil)
+  const handleExportarSpring = async (idSala, tipo = 'spring') => {
     try {
       const token = sessionStorage.getItem("token")
-      const respuesta = await fetch(`http://localhost:3000/api/salas/${idSala}/exportar/spring`, {
+      const respuesta = await fetch(`http://localhost:3000/api/salas/${idSala}/exportar/${tipo}`, {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${token}` }
       });
 
-      if (!respuesta.ok) throw new Error('Error al generar el proyecto Spring Boot');
+      if (!respuesta.ok) {
+        const data = await respuesta.json().catch(() => ({}));
+        throw new Error(data.error || (tipo === 'flutter' ? 'Error al generar la app Flutter' : 'Error al generar el proyecto Spring Boot'));
+      }
 
       // Descargamos el archivo ZIP que devuelve el backend
       const blob = await respuesta.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `proyecto-springboot-sala-${idSala}.zip`;
+      a.download = tipo === 'flutter' ? `app-flutter-sala-${idSala}.zip` : `proyecto-springboot-sala-${idSala}.zip`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -243,6 +247,10 @@ export default function Salas() {
                         {/* BOTÓN EXPORTAR SPRING BOOT */}
                         <button onClick={() => handleExportarSpring(sala.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded font-medium text-sm transition-colors flex items-center gap-1">
                           <Download className="w-4 h-4" /> Exportar
+                        </button>
+                        {/* BOTÓN EXPORTAR APP FLUTTER */}
+                        <button onClick={() => handleExportarSpring(sala.id, 'flutter')} className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded font-medium text-sm transition-colors flex items-center gap-1">
+                          <Smartphone className="w-4 h-4" /> Flutter
                         </button>
                         {/* BOTÓN ELIMINAR SALA */}
                         <button onClick={() => handleEliminarSala(sala.id)} className="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded font-medium text-sm transition-colors flex items-center gap-1">
